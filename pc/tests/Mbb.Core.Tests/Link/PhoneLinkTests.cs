@@ -1,0 +1,112 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using Mbb.Core.Link;
+using Mbb.Core.Protocol;
+
+namespace Mbb.Core.Tests.Link;
+
+public class PhoneLinkTests
+{
+    private static (TcpListener Listener, int Port) Listen()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return (listener, ((IPEndPoint)listener.LocalEndpoint).Port);
+    }
+
+    [Fact]
+    public async Task Send_CoalescesMouseMoves()
+    {
+        var (listener, port) = Listen();
+        using var link = new PhoneLink(pingInterval: TimeSpan.FromHours(1));
+        // Queued before the connection exists, so the sender sees all three at once.
+        link.Send(new MouseMove(1, 1));
+        link.Send(new MouseMove(1, 1));
+        link.Send(new MouseMove(1, 1));
+
+        link.Connect(port);
+        using var server = await listener.AcceptTcpClientAsync();
+        var first = new FrameReader(server.GetStream()).ReadNext();
+
+        Assert.Equal(new MouseMove(3, 3), first);
+        listener.Stop();
+    }
+
+    [Fact]
+    public async Task Send_KeepsOrderOfOtherMessages()
+    {
+        var (listener, port) = Listen();
+        using var link = new PhoneLink(pingInterval: TimeSpan.FromHours(1));
+        link.Send(new MouseMove(1, 0));
+        link.Send(new MouseButtons(1));
+        link.Send(new MouseMove(2, 0));
+
+        link.Connect(port);
+        using var server = await listener.AcceptTcpClientAsync();
+        var reader = new FrameReader(server.GetStream());
+
+        Assert.Equal(new MouseMove(1, 0), reader.ReadNext());
+        Assert.Equal(new MouseButtons(1), reader.ReadNext());
+        Assert.Equal(new MouseMove(2, 0), reader.ReadNext());
+        listener.Stop();
+    }
+
+    [Fact]
+    public async Task Received_RaisedForPhoneMessages()
+    {
+        var (listener, port) = Listen();
+        using var link = new PhoneLink(pingInterval: TimeSpan.FromHours(1));
+        var got = new TaskCompletionSource<Message>();
+        link.Received += m => got.TrySetResult(m);
+
+        link.Connect(port);
+        using var server = await listener.AcceptTcpClientAsync();
+        server.GetStream().Write(FrameWriter.Encode(new ScreenInfo(1080, 2340, 0)));
+
+        Assert.Equal(new ScreenInfo(1080, 2340, 0), await got.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        listener.Stop();
+    }
+
+    [Fact]
+    public async Task Disconnected_FiresWhenPongsStop()
+    {
+        var (listener, port) = Listen();
+        using var link = new PhoneLink(pingInterval: TimeSpan.FromMilliseconds(100), timeout: TimeSpan.FromMilliseconds(600));
+        var gone = new TaskCompletionSource();
+        link.Disconnected += () => gone.TrySetResult();
+        var clock = Stopwatch.StartNew();
+
+        link.Connect(port);
+        using var silentServer = await listener.AcceptTcpClientAsync(); // accepts, never answers pings
+
+        await gone.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.InRange(clock.Elapsed, TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(3));
+        Assert.False(link.IsConnected);
+        listener.Stop();
+    }
+
+    [Fact]
+    public async Task StaysConnected_WhilePongsArrive()
+    {
+        var (listener, port) = Listen();
+        using var link = new PhoneLink(pingInterval: TimeSpan.FromMilliseconds(100), timeout: TimeSpan.FromMilliseconds(600));
+        var disconnected = false;
+        link.Disconnected += () => disconnected = true;
+
+        link.Connect(port);
+        using var server = await listener.AcceptTcpClientAsync();
+        var stream = server.GetStream();
+        var echo = Task.Run(() =>
+        {
+            var reader = new FrameReader(stream);
+            while (reader.ReadNext() is { } m)
+                if (m is Ping p) stream.Write(FrameWriter.Encode(new Pong(p.Seq)));
+        });
+
+        await Task.Delay(1500);
+        Assert.False(disconnected);
+        Assert.True(link.IsConnected);
+        listener.Stop();
+    }
+}

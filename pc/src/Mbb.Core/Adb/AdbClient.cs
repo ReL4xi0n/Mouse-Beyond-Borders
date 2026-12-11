@@ -1,0 +1,51 @@
+using System.Diagnostics;
+
+namespace Mbb.Core.Adb;
+
+public sealed class AdbException(string message) : Exception(message);
+
+/// <summary>Thin wrapper over adb.exe. Every command targets <paramref name="serial"/> when one is given.</summary>
+public sealed class AdbClient(string adbPath, IProcessRunner runner, string? serial = null)
+{
+    public const string Package = "io.github.rel4xi0n.mbb";
+    public const string ServerClass = Package + ".server.Server";
+
+    public async Task ConnectAsync(string hostPort, CancellationToken ct = default)
+    {
+        // `adb connect` exits 0 even when it fails, so judge by its output.
+        var (_, output) = await runner.RunAsync(adbPath, ["connect", hostPort], ct);
+        if (!output.Contains("connected to", StringComparison.OrdinalIgnoreCase))
+            throw new AdbException($"adb connect {hostPort}: {output.Trim()}");
+    }
+
+    public Task InstallAsync(string apkPath, CancellationToken ct = default) =>
+        RunCheckedAsync(["install", "-r", apkPath], ct);
+
+    public async Task<string> GetApkPathAsync(string package, CancellationToken ct = default)
+    {
+        var output = await RunCheckedAsync(["shell", "pm", "path", package], ct);
+        var line = output.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("package:"))
+            ?? throw new AdbException($"{package} is not installed on the phone");
+        return line["package:".Length..];
+    }
+
+    /// <summary>Starts the input server as the shell user. Stays alive as long as the returned process does.</summary>
+    public Process StartServer(string apkPath) =>
+        runner.Start(adbPath, WithSerial(["shell", $"CLASSPATH={apkPath} app_process / {ServerClass}"]));
+
+    public Task StopServerAsync(CancellationToken ct = default) =>
+        runner.RunAsync(adbPath, WithSerial(["shell", $"pkill -f {ServerClass}"]), ct);
+
+    public Task ForwardAsync(int localPort, string abstractName, CancellationToken ct = default) =>
+        RunCheckedAsync(["forward", $"tcp:{localPort}", $"localabstract:{abstractName}"], ct);
+
+    private async Task<string> RunCheckedAsync(IReadOnlyList<string> args, CancellationToken ct)
+    {
+        var (exit, output) = await runner.RunAsync(adbPath, WithSerial(args), ct);
+        if (exit != 0) throw new AdbException($"adb {string.Join(' ', args)}: {output.Trim()}");
+        return output;
+    }
+
+    private IReadOnlyList<string> WithSerial(IReadOnlyList<string> args) =>
+        serial is null ? args : ["-s", serial, .. args];
+}
