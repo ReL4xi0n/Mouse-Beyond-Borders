@@ -1,6 +1,7 @@
 package io.github.rel4xi0n.mbb.server
 
 import io.github.rel4xi0n.mbb.server.hid.HidSink
+import io.github.rel4xi0n.mbb.server.protocol.EdgeHit
 import io.github.rel4xi0n.mbb.server.protocol.FrameReader
 import io.github.rel4xi0n.mbb.server.protocol.FrameWriter
 import io.github.rel4xi0n.mbb.server.protocol.KeyboardReport
@@ -12,6 +13,7 @@ import io.github.rel4xi0n.mbb.server.protocol.ReleaseAll
 import io.github.rel4xi0n.mbb.server.protocol.Wake
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
@@ -31,7 +33,8 @@ class DispatcherTest {
     private val mouse = FakeSink()
     private val keyboard = FakeSink()
     private var wakes = 0
-    private val dispatcher = Dispatcher(mouse, keyboard) { wakes++ }
+    private var cursorAt: CursorPos? = CursorPos(540f, 1000f)
+    private val dispatcher = Dispatcher(mouse, keyboard, cursor = { cursorAt }) { wakes++ }
 
     @Test
     fun mouseMoveWritesReport() {
@@ -84,5 +87,39 @@ class DispatcherTest {
         dispatcher.handle(Wake)
         assertEquals(1, wakes)
         assertTrue(mouse.reports.isEmpty())
+    }
+
+    @Test
+    fun moveUpAtTopEdgeReportsEdgeHit() {
+        cursorAt = CursorPos(540.4f, 0f)
+        assertEquals(EdgeHit(EdgeHit.TOP, 540, 0), dispatcher.handle(MouseMove(0, -5)))
+    }
+
+    @Test
+    fun moveUpBelowTopReportsNothing() {
+        cursorAt = CursorPos(540f, 300f)
+        assertNull(dispatcher.handle(MouseMove(0, -5)))
+    }
+
+    @Test
+    fun moveDownAtTopReportsNothing() {
+        cursorAt = CursorPos(540f, 0f)
+        assertNull(dispatcher.handle(MouseMove(3, 5)))
+    }
+
+    @Test
+    fun unknownCursorPositionReportsNothing() {
+        cursorAt = null
+        assertNull(dispatcher.handle(MouseMove(0, -5)))
+    }
+
+    @Test
+    fun edgeHitIsSentToPc() {
+        cursorAt = CursorPos(100f, 0f)
+        val out = ByteArrayOutputStream()
+
+        Server.serveOnce(ByteArrayInputStream(FrameWriter.encode(MouseMove(0, -5))), out, dispatcher)
+
+        assertEquals(EdgeHit(EdgeHit.TOP, 100, 0), FrameReader(ByteArrayInputStream(out.toByteArray())).readNext())
     }
 }

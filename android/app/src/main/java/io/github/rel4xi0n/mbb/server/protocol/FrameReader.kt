@@ -49,6 +49,11 @@ class FrameReader(input: InputStream) {
                     p.short.toInt() and 0xFFFF,
                     p.get().toInt() and 0xFF,
                 )
+                MessageType.EDGE_HIT -> EdgeHit(
+                    p.get().toInt() and 0xFF,
+                    p.short.toInt() and 0xFFFF,
+                    p.short.toInt() and 0xFFFF,
+                )
                 else -> null
             }
         } catch (_: java.nio.BufferUnderflowException) {

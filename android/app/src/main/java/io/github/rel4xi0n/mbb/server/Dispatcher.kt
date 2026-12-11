@@ -3,6 +3,7 @@ package io.github.rel4xi0n.mbb.server
 import io.github.rel4xi0n.mbb.server.hid.HidSink
 import io.github.rel4xi0n.mbb.server.hid.MouseReports
 import io.github.rel4xi0n.mbb.server.hid.keyboardReport
+import io.github.rel4xi0n.mbb.server.protocol.EdgeHit
 import io.github.rel4xi0n.mbb.server.protocol.KeyboardReport
 import io.github.rel4xi0n.mbb.server.protocol.Message
 import io.github.rel4xi0n.mbb.server.protocol.MouseButtons
@@ -11,17 +12,27 @@ import io.github.rel4xi0n.mbb.server.protocol.MouseWheel
 import io.github.rel4xi0n.mbb.server.protocol.ReleaseAll
 import io.github.rel4xi0n.mbb.server.protocol.Wake
 
-/** Turns PC messages into HID reports on the virtual mouse and keyboard. */
+/**
+ * Turns PC messages into HID reports on the virtual mouse and keyboard.
+ * [handle] returns a message for the PC when one is due: an [EdgeHit] when an upward move arrives while
+ * the cursor already sits on the top edge (the edge that faces the monitor).
+ */
 class Dispatcher(
     private val mouse: HidSink,
     private val keyboard: HidSink,
+    private val cursor: CursorLocator = CursorLocator { null },
     private val wake: () -> Unit,
 ) {
     private val mouseReports = MouseReports()
 
-    fun handle(m: Message) {
+    fun handle(m: Message): Message? {
         when (m) {
-            is MouseMove -> mouseReports.move(m.dx.toInt(), m.dy.toInt()).forEach(mouse::send)
+            is MouseMove -> {
+                // Position read before this move lands: "already on the edge and still pushing out".
+                val at = if (m.dy < 0) cursor.position() else null
+                if (at != null && at.y <= 0.5f) return EdgeHit(EdgeHit.TOP, at.x.toInt(), 0)
+                mouseReports.move(m.dx.toInt(), m.dy.toInt()).forEach(mouse::send)
+            }
             is MouseButtons -> mouse.send(mouseReports.buttons(m.mask))
             is MouseWheel -> mouseReports.wheel(m.vertical, m.horizontal).forEach(mouse::send)
             is KeyboardReport -> keyboard.send(keyboardReport(m.modifiers, m.usages))
@@ -29,6 +40,7 @@ class Dispatcher(
             Wake -> wake()
             else -> Unit // Ping is answered by the server; phone-to-PC messages never arrive here
         }
+        return null
     }
 
     /** Lifts every button and key, so nothing stays held down on the phone. */

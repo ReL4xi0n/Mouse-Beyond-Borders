@@ -37,6 +37,7 @@ public class FrameTests
         new Ping(0xFFFF_FFFE),
         new Pong(7),
         new ScreenInfo(1080, 2340, 3),
+        new EdgeHit(EdgeHit.Top, 540, 0),
     };
 
     [Theory]
@@ -67,6 +68,14 @@ public class FrameTests
         var stream = new MemoryStream([.. unknown, .. FrameWriter.Encode(new Pong(7))]);
 
         Assert.Equal(new Pong(7), new FrameReader(stream).ReadNext());
+    }
+
+    [Fact]
+    public void Encode_EdgeHit()
+    {
+        Assert.Equal(
+            new byte[] { 0x00, 0x06, 0x83, 0x00, 0x02, 0x1C, 0x00, 0x00 },
+            FrameWriter.Encode(new EdgeHit(EdgeHit.Top, 540, 0)));
     }
 
     [Fact]

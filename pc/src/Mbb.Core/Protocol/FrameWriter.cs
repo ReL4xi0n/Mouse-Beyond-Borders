@@ -43,6 +43,11 @@ public static class FrameWriter
                 BinaryPrimitives.WriteUInt16BigEndian(p[2..], s.Height);
                 p[4] = s.Rotation;
                 break;
+            case EdgeHit e:
+                p[0] = e.Edge;
+                BinaryPrimitives.WriteUInt16BigEndian(p[1..], e.X);
+                BinaryPrimitives.WriteUInt16BigEndian(p[3..], e.Y);
+                break;
         }
         return frame;
     }
@@ -58,6 +63,7 @@ public static class FrameWriter
         Ping => (MessageType.Ping, 4),
         Pong => (MessageType.Pong, 4),
         ScreenInfo => (MessageType.ScreenInfo, 5),
+        EdgeHit => (MessageType.EdgeHit, 5),
         _ => throw new ArgumentException($"Unknown message {message.GetType().Name}", nameof(message)),
     };
 }

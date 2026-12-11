@@ -49,4 +49,11 @@ class FrameTest {
             FrameWriter.encode(ScreenInfo(1080, 2340, 0)),
         )
     }
+
+    @Test
+    fun encodesAndDecodesEdgeHit() {
+        val frame = bytes(0x00, 0x06, 0x83, 0x00, 0x02, 0x1C, 0x00, 0x00)
+        assertArrayEquals(frame, FrameWriter.encode(EdgeHit(EdgeHit.TOP, 540, 0)))
+        assertEquals(EdgeHit(EdgeHit.TOP, 540, 0), FrameReader(ByteArrayInputStream(frame)).readNext())
+    }
 }

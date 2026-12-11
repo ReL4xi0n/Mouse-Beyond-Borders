@@ -12,6 +12,7 @@ public enum MessageType : byte
     Ping = 0x07,
     Pong = 0x81,
     ScreenInfo = 0x82,
+    EdgeHit = 0x83,
 }
 
 public abstract record Message;
@@ -40,3 +41,9 @@ public sealed record Pong(uint Seq) : Message;
 
 /// <summary>Rotation 0..3 in quarter turns, as Android's Surface.ROTATION_*.</summary>
 public sealed record ScreenInfo(ushort Width, ushort Height, byte Rotation) : Message;
+
+/// <summary>The phone's cursor was pushed against one of its screen edges: hand control back to the PC.</summary>
+public sealed record EdgeHit(byte Edge, ushort X, ushort Y) : Message
+{
+    public const byte Top = 0, Bottom = 1, Left = 2, Right = 3;
+}

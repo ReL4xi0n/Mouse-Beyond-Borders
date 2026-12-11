@@ -34,7 +34,7 @@ object Server {
                 try {
                     val out = client.outputStream
                     screenInfo()?.let { send(out, it) }
-                    serveOnce(client.inputStream, out, Dispatcher(mouse, keyboard, ::wakeScreen))
+                    serveOnce(client.inputStream, out, Dispatcher(mouse, keyboard, InputManagerCursorLocator(), ::wakeScreen))
                 } catch (e: Exception) {
                     log("client error: $e")
                 } finally {
@@ -56,7 +56,8 @@ object Server {
                 } catch (_: java.io.IOException) {
                     null
                 } ?: break
-                if (message is Ping) send(output, Pong(message.seq)) else dispatcher.handle(message)
+                val reply = if (message is Ping) Pong(message.seq) else dispatcher.handle(message)
+                reply?.let { send(output, it) }
             }
         } finally {
             dispatcher.releaseAll()

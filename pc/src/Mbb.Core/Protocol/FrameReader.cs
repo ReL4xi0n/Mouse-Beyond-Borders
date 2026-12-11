@@ -41,6 +41,8 @@ public sealed class FrameReader(Stream stream)
                 MessageType.Pong => new Pong(BinaryPrimitives.ReadUInt32BigEndian(p)),
                 MessageType.ScreenInfo => new ScreenInfo(
                     BinaryPrimitives.ReadUInt16BigEndian(p), BinaryPrimitives.ReadUInt16BigEndian(p[2..]), p[4]),
+                MessageType.EdgeHit => new EdgeHit(
+                    p[0], BinaryPrimitives.ReadUInt16BigEndian(p[1..]), BinaryPrimitives.ReadUInt16BigEndian(p[3..])),
                 _ => null,
             };
         }

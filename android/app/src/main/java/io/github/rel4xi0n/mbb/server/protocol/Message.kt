@@ -13,6 +13,7 @@ object MessageType {
     const val PING = 0x07
     const val PONG = 0x81
     const val SCREEN_INFO = 0x82
+    const val EDGE_HIT = 0x83
 }
 
 data class MouseMove(val dx: Short, val dy: Short) : Message
@@ -52,3 +53,13 @@ data class Pong(val seq: Long) : Message
 
 /** rotation 0..3 as Surface.ROTATION_*. */
 data class ScreenInfo(val width: Int, val height: Int, val rotation: Int) : Message
+
+/** The cursor was pushed against a screen edge (x, y in phone pixels): the PC takes control back. */
+data class EdgeHit(val edge: Int, val x: Int, val y: Int) : Message {
+    companion object {
+        const val TOP = 0
+        const val BOTTOM = 1
+        const val LEFT = 2
+        const val RIGHT = 3
+    }
+}

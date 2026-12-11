@@ -5,6 +5,7 @@ using System.Windows;
 using Mbb.Core.Adb;
 using Mbb.Core.Input;
 using Mbb.Core.Link;
+using Mbb.Core.Protocol;
 using Mbb.Tray.Hooks;
 using Screen = System.Windows.Forms.Screen;
 
@@ -22,6 +23,8 @@ public partial class App : Application
     private PhoneLink? _link;
     private InputRouter? _router;
     private LowLevelHooks? _hooks;
+    private volatile int _phoneWidth = 1080;
+    private volatile int _returnX = -1; // where the PC cursor reappears after an edge return; -1 = where it left
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -74,6 +77,7 @@ public partial class App : Application
                 _tray.SetStatus(LinkStatus.Disconnected);
                 _tray.Notify("Telefon bağlantısı koptu", "Kontrol PC'ye döndü. Menüden yeniden bağlanabilirsiniz.");
             });
+            _link.Received += OnPhoneMessage;
             _link.Connect(ForwardPort);
 
             StartRouting(_link);
@@ -92,6 +96,7 @@ public partial class App : Application
         var zone = EdgeZone.BottomCenterThird(bounds.Left, bounds.Top, bounds.Width, bounds.Height);
         var lockPoint = new Native.POINT { X = bounds.Left + bounds.Width / 2, Y = bounds.Top + bounds.Height / 2 };
         var lastEntryX = lockPoint.X;
+        _zone = zone;
 
         _router = new InputRouter(link, zone);
         _router.ModeChanged += mode =>
@@ -107,10 +112,31 @@ public partial class App : Application
             {
                 CursorHider.Restore();
                 // Come back a little above the edge, so the next tiny move does not re-enter the phone.
-                Native.SetCursorPos(lastEntryX, zone.BottomY - 40);
+                var x = _returnX >= 0 ? _returnX : lastEntryX;
+                _returnX = -1;
+                Native.SetCursorPos(x, zone.BottomY - 40);
             }
         };
         _hooks = new LowLevelHooks(_router, lockPoint);
+    }
+
+    private EdgeZone _zone;
+
+    /// <summary>Raised on the link's receive thread.</summary>
+    private void OnPhoneMessage(Message message)
+    {
+        switch (message)
+        {
+            case ScreenInfo info:
+                _phoneWidth = Math.Max(1, (int)info.Width);
+                break;
+            case EdgeHit hit when hit.Edge == EdgeHit.Top:
+                // Map the phone's x onto the stretch of the monitor edge that leads to the phone.
+                var span = _zone.Right - _zone.Left;
+                _returnX = _zone.Left + (int)((long)hit.X * span / _phoneWidth);
+                _router?.ForcePc();
+                break;
+        }
     }
 
     private void TearDownLink()
