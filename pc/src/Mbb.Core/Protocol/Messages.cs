@@ -1,0 +1,42 @@
+namespace Mbb.Core.Protocol;
+
+/// <summary>Wire message type codes. 0x0_ = PC to phone, 0x8_ = phone to PC.</summary>
+public enum MessageType : byte
+{
+    MouseMove = 0x01,
+    MouseButtons = 0x02,
+    MouseWheel = 0x03,
+    Keyboard = 0x04,
+    ReleaseAll = 0x05,
+    Wake = 0x06,
+    Ping = 0x07,
+    Pong = 0x81,
+    ScreenInfo = 0x82,
+}
+
+public abstract record Message;
+
+public sealed record MouseMove(short Dx, short Dy) : Message;
+
+/// <summary>bit0 left, bit1 right, bit2 middle, bit3 back, bit4 forward.</summary>
+public sealed record MouseButtons(byte Mask) : Message;
+
+/// <summary>Vertical: + = up. Horizontal: + = right. In wheel notches.</summary>
+public sealed record MouseWheel(sbyte Vertical, sbyte Horizontal) : Message;
+
+/// <summary>HID boot keyboard report: modifier bits and up to six pressed usages (0 = empty).</summary>
+public sealed record KeyboardReport(byte Modifiers, byte[] Usages) : Message
+{
+    public const int KeyCount = 6;
+}
+
+public sealed record ReleaseAll : Message;
+
+public sealed record Wake : Message;
+
+public sealed record Ping(uint Seq) : Message;
+
+public sealed record Pong(uint Seq) : Message;
+
+/// <summary>Rotation 0..3 in quarter turns, as Android's Surface.ROTATION_*.</summary>
+public sealed record ScreenInfo(ushort Width, ushort Height, byte Rotation) : Message;
