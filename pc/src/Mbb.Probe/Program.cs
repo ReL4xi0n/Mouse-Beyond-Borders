@@ -39,6 +39,11 @@ link.Connect(port);
 link.Send(new Wake());
 await Task.Delay(800);
 
+// Open our own screen, whose focused scratch field receives the typing below.
+var runner = new ProcessRunner();
+await runner.RunAsync(adbPath, ["-s", device, "shell", "am", "start", "-W", "-n", $"{AdbClient.Package}/.MainActivity"]);
+await Task.Delay(800);
+
 Console.WriteLine("drawing a 200 px square with the pointer");
 foreach (var (dx, dy) in new[] { (1, 0), (0, 1), (-1, 0), (0, -1) })
 {
@@ -67,6 +72,13 @@ foreach (byte usage in new byte[] { 0x0C, 0x2F, 0x30, 0x33, 0x36, 0x37 })
 
 link.Send(new ReleaseAll());
 await Task.Delay(500);
+
+// Read back what landed in the scratch field (only our app's screen is in the dump).
+await runner.RunAsync(adbPath, ["-s", device, "shell", "uiautomator", "dump", "/data/local/tmp/mbb-ui.xml"]);
+var (_, ui) = await runner.RunAsync(adbPath, ["-s", device, "shell", "cat", "/data/local/tmp/mbb-ui.xml"]);
+var typed = System.Text.RegularExpressions.Regex.Match(ui, "text=\"([^\"]*)\"[^>]*class=\"android.widget.EditText\"");
+File.WriteAllText(Path.Combine(Path.GetTempPath(), "mbb-typed.txt"), typed.Success ? typed.Groups[1].Value : "<field not found>");
+Console.WriteLine($"scratch field now contains: {(typed.Success ? typed.Groups[1].Value : "<field not found>")}");
 Console.WriteLine($"done (link connected: {link.IsConnected})");
 link.Dispose();
 
