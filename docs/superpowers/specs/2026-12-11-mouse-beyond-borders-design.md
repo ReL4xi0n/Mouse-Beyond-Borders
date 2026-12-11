@@ -1,7 +1,7 @@
 # Mouse Beyond Borders — Tasarım
 
 **Tarih:** 2026-12-11
-**Durum:** Taslak, onay bekliyor
+**Durum:** Onaylandı (2026-12-11)
 
 ## 1. Amaç ve neden
 
@@ -175,7 +175,11 @@ Plan, bu belirsizlikleri en başta küçük, atılacak denemelerle çözmeli:
 ## 10. Açık kalanlar
 
 - **Kullanıcıdan cevap gelmeyenler (varsayım):**
-  - **Kullanım ortamı (ev ağı mı, kurumsal ağ ve şirket bilgisayarı mı):** Kullanıcı yanıtlamadı. Sıradan bir ağ varsayılır. Bu varsayım §9 deneme 5'te ilk gün doğrulanır.
+  - **Kullanım ortamı:** Kullanıcı şu an **ofiste, kurumsal ağda**. Ağ sorun çıkarabilir (AP izolasyonu, mDNS engeli). Ayrıca şirket bilgisayarındaki güvenlik yazılımı `adb.exe`'yi ya da global hook'ları engelleyebilir. §9 deneme 5 bu yüzden **ilk** yapılacak iş. Ofis ağı engellerse yedek yollar sırasıyla:
+    1. **Windows Mobil Etkin Nokta:** PC kendi Wi-Fi ağını açar, telefon ona bağlanır. Ofis ağından bağımsız, hâlâ kablosuz. PC'de Wi-Fi adaptörü gerekir.
+    2. **USB kablo (adb over USB):** Son çare. Protokol ve Input Server aynı kalır, sadece taşıma değişir.
+    
+    Bağlantı yöneticisi baştan "taşıma katmanı değiştirilebilir" şekilde yazılır: Wi-Fi (mDNS), etkin nokta ve USB aynı arayüzün arkasında durur.
   - **Kim kullanacak:** Kullanıcı yanıtlamadı. v1 önce kullanıcının kendi PC'si ve A54'ü için yapılır. Kod sadece bu cihaza bağımlı yazılmaz, ama farklı markalarda test, kurulum programı, imzalama ve otomatik güncelleme v1'e dahil değildir.
 - **Yapana bırakılanlar:**
   - protokolün ayrıntılı formatı
