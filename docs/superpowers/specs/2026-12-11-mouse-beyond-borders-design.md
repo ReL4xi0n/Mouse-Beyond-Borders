@@ -30,6 +30,7 @@ Kullanıcının açık isteği: **yazı yazmak da gezinmek de en iyi şekilde ç
 - Telefon ekranını PC'de gösterme (mirroring)
 - Telefondan PC'yi kontrol etme (ters yön)
 - Windows dışı PC'ler (macOS, Linux)
+- Mouse Without Borders ile aynı anda çalışma (kullanıcı MWB kullanmıyor)
 - Play Store'da yayınlama
 
 ## 4. Başarısızlık sayılacak durumlar (anti-hedefler)
@@ -44,8 +45,12 @@ Teknik olarak çalışsa bile aşağıdakiler projeyi başarısız yapar:
 
 ## 5. Kısıtlar
 
-- Telefon: **Android 11+** (kablosuz hata ayıklama bu sürümle geldi). Kullanıcının telefon modeli ve sürümü henüz bilinmiyor (bkz. §10).
-- PC: Windows 10/11.
+- Telefon: **Android 11+** (kablosuz hata ayıklama bu sürümle geldi).
+- **Hedef cihaz: Samsung Galaxy A54 5G, güncel One UI.** Önce bu cihazda kusursuz çalışmalı. Samsung'a özgü durumlar:
+  - **Otomatik Engelleyici (Auto Blocker):** One UI 6+ ile geldi. Açıkken adb komutlarını ve dışarıdan uygulama kurulumunu engelleyebiliyor. Kurulum sihirbazı bunu kontrol edip kapattırır.
+  - **Pil yönetimi:** Samsung arka plandaki uygulamaları agresif şekilde uyutuyor. Companion App "Uyuyan uygulamalar" listesinden çıkarılmalı ve pil optimizasyonundan muaf tutulmalı. Sihirbaz bunu da yönlendirir.
+- Diğer Android markaları v1'de garanti edilmez, ama tasarım onları dışlayacak şekilde yapılmaz.
+- PC: Windows 10/11. Klavye ve mouse bu PC'ye fiziksel olarak takılı. Mouse Without Borders kullanılmıyor.
 - PC ile telefon aynı yerel ağda.
 - Root yok.
 - Kurulumda bir kez yapılacak işler kabul edilebilir: Geliştirici seçeneklerini açmak ve eşleştirme yapmak.
@@ -93,7 +98,7 @@ Teknik olarak çalışsa bile aşağıdakiler projeyi başarısız yapar:
 - **Acil çıkış:** Bir kısayol (varsayılan **Ctrl+Alt+Home**, ayarlanabilir) her durumda kontrolü PC'ye geri verir. Ayrıca bağlantı koparsa telefon modundan otomatik çıkılır.
 - **Takılı tuş önleme:** Her mod değişiminde ve bağlantı kopuşunda, basılı tüm tuş ve düğmeler için "bırakıldı" olayı gönderilir. Bu hem telefon hem PC tarafında yapılır.
 - **Klavye eşleme:** Windows tarama kodları (scan code) → USB HID usage kodlarına çevrilir. Karakter değil, **fiziksel tuş** gönderilir. Harfe telefondaki fiziksel klavye düzeni karar verir. Bu sayede Türkçe karakterler, AltGr ve kısayollar doğal çalışır.
-- **MWB ile birlikte çalışma:** Uygulama sadece telefona komşu kenar parçasını sahiplenir. MWB diğer kenarları kullanmaya devam eder. İki uygulamanın hook'larının çakışıp çakışmadığı test edilecek (§9).
+- **Yönetici izni isteyen pencereler:** Yönetici olarak çalışan bir pencere ya da UAC onay kutusu öndeyken Windows, normal yetkili bir programın girdiyi yakalamasını kısıtlar. v1'de bu bilinen bir sınırdır. Ayarlarda "yönetici olarak çalıştır" seçeneği bulunur. *(Benim kararım.)*
 
 ### 7.3 Telefonda girdinin üretilmesi
 
@@ -122,11 +127,12 @@ Teknik olarak çalışsa bile aşağıdakiler projeyi başarısız yapar:
 - **adb:** PC uygulaması Google'ın `adb.exe`'sini (platform-tools) kendi içinde taşır. Kullanıcının ayrıca bir şey kurması gerekmez.
 - **İlk eşleştirme:** Ayarlar penceresi bir **QR kod** gösterir. Kullanıcı telefonda Geliştirici seçenekleri → Kablosuz hata ayıklama → "QR kodla cihaz eşleştir" ile bu kodu tarar. Android Studio'nun kullandığı mDNS tabanlı QR eşleştirme akışının aynısı. 6 haneli kodla eşleştirme yedek yol olarak kalır.
 - **Keşif:** Telefon, mDNS (`_adb-tls-connect._tcp`) ile otomatik bulunur. Kablosuz hata ayıklamanın portu her açılışta değiştiği için bu şart.
+  - mDNS sonuç vermezse önce son bilinen IP denenir, ardından o IP'de port taranır. Kullanıcı hiçbir durumda adres yazmaz. *(Benim kararım.)*
 - **Kurulum:** İlk bağlantıda PC şunları yapar:
   1. Companion APK'yı yükler (`adb install`).
   2. Ona `WRITE_SECURE_SETTINGS` iznini verir (`pm grant`).
   3. Input Server'ı başlatır.
-- **Yeniden başlatma sonrası:** Companion App `BOOT_COMPLETED` alınca (ve daha önce izin verilmiş Wi-Fi ağına bağlanınca) `adb_wifi_enabled` ayarını 1 yapar. Böylece kablosuz hata ayıklama kullanıcı müdahalesi olmadan tekrar açılır. PC mDNS ile telefonu yeniden bulup Input Server'ı yeniden başlatır.
+- **Yeniden başlatma sonrası:** Telefon yeniden başladıktan sonra kullanıcının telefonun kilidini bir kez elle açması kabul edilir. Kilit açılmadan önce bu servisleri başlatmak Android'de pratik değil. *(Benim kararım.)* Kilit açıldıktan sonra Companion App `BOOT_COMPLETED` alınca (ve daha önce izin verilmiş Wi-Fi ağına bağlanınca) `adb_wifi_enabled` ayarını 1 yapar. Böylece kablosuz hata ayıklama kullanıcı müdahalesi olmadan tekrar açılır. PC mDNS ile telefonu yeniden bulup Input Server'ı yeniden başlatır.
 - **Kopma ve yeniden bağlanma:** Bağlantı koparsa PC telefon modundan çıkar (§7.2) ve artan aralıklarla yeniden bağlanmayı dener. Durum tepsi ikonunda görünür: bağlı / aranıyor / kurulum gerekli.
 - **Taşıma katmanı:** PC ile Input Server arasındaki veri, adb'nin şifreli bağlantısının içinden bir tünelle (`adb forward` → `localabstract` soket) taşınır. Böylece Input Server ağa hiçbir port açmaz. Sadece eşleştirilmiş PC ona ulaşabilir (§4 güvenlik).
 - **Protokol:** Küçük, ikili (binary) mesajlar kullanılır: mouse delta/düğme/tekerlek, tuş basma/bırakma, pano metni, ekran bilgisi, ping. Mesaj sınırları uzunluk önekiyle (length-prefixed) belirlenir.
@@ -161,14 +167,16 @@ Teknik olarak çalışsa bile aşağıdakiler projeyi başarısız yapar:
 Plan, bu belirsizlikleri en başta küçük, atılacak denemelerle çözmeli:
 
 1. **Telefon imlecinin konumu** (§7.3): Üç adaydan hangisi gerçek imleçle doğru kenar algılaması sağlıyor?
-2. **Girdi yakalama:** Low-level hook olayları yutarken Raw Input deltaları gelmeye devam ediyor mu? MWB aynı anda çalışırken çakışma var mı?
-3. **Kablosuz hata ayıklamayı otomatik açma:** `adb_wifi_enabled` yazmak kullanıcının telefonunda (üreticinin arayüzünde) gerçekten işe yarıyor mu?
+2. **Girdi yakalama:** Low-level hook olayları yutarken Raw Input deltaları gelmeye devam ediyor mu?
+3. **Kablosuz hata ayıklamayı otomatik açma:** `adb_wifi_enabled` yazmak Galaxy A54 / One UI'da gerçekten işe yarıyor mu? Otomatik Engelleyici ya da Samsung'un pil yönetimi araya giriyor mu?
 4. **Klavye düzenini otomatik seçme:** Shell yetkisiyle UHID klavyeye Türkçe Q düzeni atanabiliyor mu?
-5. **Gecikme:** Wi-Fi + adb tüneli üzerinden mouse hareketi akıcı hissettiriyor mu? Hedef: telefonda gözle fark edilir gecikme olmaması (eklenen gecikme ~15 ms altında).
+5. **Gecikme ve ağ:** Wi-Fi + adb tüneli üzerinden mouse hareketi akıcı hissettiriyor mu? Hedef: telefonda gözle fark edilir gecikme olmaması (eklenen gecikme ~15 ms altında). Deneme **kullanıcının gerçek ağında** yapılmalı. Ağ cihazların birbirini görmesini engelliyorsa (kurumsal ağlarda yaygın: AP izolasyonu, mDNS engeli) bu ilk günde ortaya çıkmalı.
 
 ## 10. Açık kalanlar
 
-- **Kullanıcıya ait:** Telefon modeli ve Android sürümü. Android 11 altındaysa Wi-Fi yolu çalışmaz. Bazı üreticiler (Xiaomi/MIUI-HyperOS, Huawei) ek kısıtlar koyuyor.
+- **Kullanıcıdan cevap gelmeyenler (varsayım):**
+  - **Kullanım ortamı (ev ağı mı, kurumsal ağ ve şirket bilgisayarı mı):** Kullanıcı yanıtlamadı. Sıradan bir ağ varsayılır. Bu varsayım §9 deneme 5'te ilk gün doğrulanır.
+  - **Kim kullanacak:** Kullanıcı yanıtlamadı. v1 önce kullanıcının kendi PC'si ve A54'ü için yapılır. Kod sadece bu cihaza bağımlı yazılmaz, ama farklı markalarda test, kurulum programı, imzalama ve otomatik güncelleme v1'e dahil değildir.
 - **Yapana bırakılanlar:**
   - protokolün ayrıntılı formatı
   - yeniden bağlanma aralıkları
