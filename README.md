@@ -12,6 +12,27 @@ powershell -ExecutionPolicy Bypass -File scripts\setup-dev.ps1   # installs .NET
 dotnet test pc\MouseBeyondBorders.sln
 ```
 
+## Where things stand (2026-12-11)
+
+Plan 1 (walking skeleton, `docs/superpowers/plans/2026-12-11-walking-skeleton.md`) is almost done:
+
+- Works on a Galaxy A54 (Android 16): the PC's mouse and keyboard drive a real Android pointer and keyboard over
+  Wi-Fi; Turkish Q types correctly with no setup; push the phone cursor against its top edge to come back to the PC;
+  `Ctrl+Alt+Home` always returns to the PC.
+- Open issue: on the office Wi-Fi, wireless debugging keeps switching itself off (see `docs/spikes/2026-12-11-network.md`).
+- Still to do in Plan 1: hands-on check of the tray app, the Raw Input spike (the phone pointer is too fast), final review.
+- Spike results: `docs/spikes/`. Throwaway spike code: branch `spike/pointer`.
+
+## Running it
+
+1. Phone: Developer options → Wireless debugging on → "Pair device with pairing code", then on the PC:
+   `adb pair <ip>:<pair-port> <code>` and `adb connect <ip>:<port>` (after `. scripts\env.ps1`).
+2. Build: `cd android; .\gradlew.bat :app:assembleDebug` and `dotnet build pc\MouseBeyondBorders.sln`.
+3. End-to-end check without hooks: `dotnet run --project pc\src\Mbb.Probe -- <ip>:<port>`.
+4. Tray app: put `"Device": "<ip>:<port>"` into `pc\src\Mbb.Tray\bin\Debug\net10.0-windows\appsettings.json`
+   and start `MouseBeyondBorders.exe` there. Push the cursor down through the middle third of the primary
+   monitor's bottom edge to move to the phone.
+
 ## License
 
 Apache-2.0
