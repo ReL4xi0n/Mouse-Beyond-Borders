@@ -1,7 +1,7 @@
 package io.github.rel4xi0n.mbb.server
 
-/** Display size in the cursor's coordinates (logical pixels, current rotation). */
-data class Size(val width: Int, val height: Int)
+/** Display size in the cursor's coordinates (logical pixels, current rotation); [rotation] is Surface.ROTATION_*. */
+data class Size(val width: Int, val height: Int, val rotation: Int = 0)
 
 /** The current size of the default display, or null when it cannot be read. */
 fun interface DisplaySize {
@@ -19,7 +19,8 @@ class DisplayManagerDisplaySize(private val fallback: Size?) : DisplaySize {
         val getDisplayInfo = global.getMethod("getDisplayInfo", Int::class.javaPrimitiveType)
         val reader: () -> Size? = {
             getDisplayInfo.invoke(instance, 0)?.let { info ->
-                Size(info.javaClass.getField("logicalWidth").getInt(info), info.javaClass.getField("logicalHeight").getInt(info))
+                val c = info.javaClass
+                Size(c.getField("logicalWidth").getInt(info), c.getField("logicalHeight").getInt(info), c.getField("rotation").getInt(info))
             }
         }
         reader

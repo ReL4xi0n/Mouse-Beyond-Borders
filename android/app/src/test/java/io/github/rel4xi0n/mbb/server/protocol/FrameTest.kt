@@ -68,6 +68,11 @@ class FrameTest {
     }
 
     @Test
+    fun encodesAndDecodesSetPhoneTurn() {
+        roundTrip(SetPhoneTurn(3), 0x00, 0x02, 0x0C, 0x03)
+    }
+
+    @Test
     fun encodesAndDecodesEnterAt() {
         roundTrip(EnterAt(EdgeHit.LEFT, 1000), 0x00, 0x04, 0x0B, 0x02, 0x03, 0xE8)
     }

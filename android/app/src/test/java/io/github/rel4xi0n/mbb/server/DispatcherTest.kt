@@ -4,6 +4,7 @@ import io.github.rel4xi0n.mbb.server.hid.HidSink
 import io.github.rel4xi0n.mbb.server.protocol.EdgeHit
 import io.github.rel4xi0n.mbb.server.protocol.EnterAt
 import io.github.rel4xi0n.mbb.server.protocol.SetPhoneEdge
+import io.github.rel4xi0n.mbb.server.protocol.SetPhoneTurn
 import io.github.rel4xi0n.mbb.server.protocol.FrameReader
 import io.github.rel4xi0n.mbb.server.protocol.FrameWriter
 import io.github.rel4xi0n.mbb.server.protocol.KeyboardReport
@@ -251,6 +252,44 @@ class DispatcherTest {
         Server.serveOnce(ByteArrayInputStream(FrameWriter.encode(MouseMove(0, -5))), out, dispatcher)
 
         assertEquals(EdgeHit(EdgeHit.TOP, 93), FrameReader(ByteArrayInputStream(out.toByteArray())).readNext())
+    }
+
+    // --- a phone lying turned on the desk (top pointing left), screen locked upright, under the monitor ---
+
+    private fun lyingTurned(scaler: PointerScaler = PointerScaler()) =
+        watching(EdgeHit.TOP, scaler).also { it.handle(SetPhoneTurn(1)) }
+
+    @Test
+    fun turnedPhone_mouseMovesFollowTheDesk() {
+        lyingTurned().handle(MouseMove(5, 0)) // desk right
+        assertArrayEquals(bytes(0, 0, 0, 5, 0, 0, 0), mouse.reports.single()) // screen down
+    }
+
+    @Test
+    fun turnedPhone_returnsThroughTheScreenEdgeFacingTheMonitor() {
+        cursorAt = CursorPos(1079f, 585f) // on the screen's right edge, a quarter of the way down
+        assertEquals(EdgeHit(EdgeHit.TOP, 250), lyingTurned().handle(MouseMove(0, -4))) // desk up
+    }
+
+    @Test
+    fun turnedPhone_theOldScreenTopNoLongerReturns() {
+        cursorAt = CursorPos(540f, 0f)
+        assertNull(lyingTurned().handle(MouseMove(0, -4)))
+    }
+
+    @Test
+    fun turnedPhone_entersOnTheScreenEdgeFacingTheMonitor() {
+        cursorAt = CursorPos(500f, 500f)
+        lyingTurned().handle(EnterAt(EdgeHit.TOP, 250))
+        assertTrue(mouse.reports.sumOf { x16(it) } >= 1079 - 500) // pushed onto the right edge
+        assertEquals(Math.round(0.25 * 2339 - 500).toInt(), mouse.reports.sumOf { y16(it) })
+    }
+
+    @Test
+    fun turnedPhone_autoRotateCancelsTheTurn() {
+        displayIs = Size(2340, 1080, rotation = 1) // the screen followed the phone
+        cursorAt = CursorPos(585f, 0f)
+        assertEquals(EdgeHit(EdgeHit.TOP, 250), lyingTurned().handle(MouseMove(0, -4)))
     }
 
     @Test

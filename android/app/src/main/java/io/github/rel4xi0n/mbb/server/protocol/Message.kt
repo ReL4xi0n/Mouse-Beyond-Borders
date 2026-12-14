@@ -15,6 +15,7 @@ object MessageType {
     const val CLIPBOARD_CHUNK = 0x09 // both directions
     const val SET_PHONE_EDGE = 0x0A
     const val ENTER_AT = 0x0B
+    const val SET_PHONE_TURN = 0x0C
     const val PONG = 0x81
     const val SCREEN_INFO = 0x82
     const val EDGE_HIT = 0x83
@@ -66,6 +67,12 @@ data class EnterAt(val edge: Int, val along: Int) : Message
 
 /** The phone edge that faces the monitor: pushing out through it returns to the PC. */
 data class SetPhoneEdge(val edge: Int) : Message
+
+/**
+ * How the phone lies on the desk: quarter turns counterclockwise (0 upright, 1 top pointing left, 2 upside
+ * down, 3 top pointing right). [SetPhoneEdge], [EnterAt], [EdgeHit] and mouse moves are all in desk terms.
+ */
+data class SetPhoneTurn(val turn: Int) : Message
 
 /** A piece of UTF-8 clipboard text, either direction; [last] completes the text. */
 class ClipboardChunk(val last: Boolean, val data: ByteArray) : Message {
