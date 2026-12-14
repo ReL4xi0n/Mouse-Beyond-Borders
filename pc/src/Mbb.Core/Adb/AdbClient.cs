@@ -18,6 +18,22 @@ public sealed class AdbClient(string adbPath, IProcessRunner runner, string? ser
             throw new AdbException($"adb connect {hostPort}: {output.Trim()}");
     }
 
+    /// <summary>
+    /// `adb connect` says "failed to connect" when the phone answered but refused this PC's key (the pairing
+    /// is gone), and "cannot connect" when nothing listens on the port.
+    /// </summary>
+    public static bool LooksUnpaired(string message) =>
+        message.Contains("failed to connect", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Pairs this PC with the phone using the code from its "Pair device with pairing code" screen.</summary>
+    public async Task PairAsync(string hostPort, string code, CancellationToken ct = default)
+    {
+        // Like `adb connect`, `adb pair` exits 0 even when it fails.
+        var (_, output) = await runner.RunAsync(adbPath, ["pair", hostPort, code], ct);
+        if (!output.Contains("Successfully paired", StringComparison.OrdinalIgnoreCase))
+            throw new AdbException($"adb pair {hostPort}: {output.Trim()}");
+    }
+
     public Task InstallAsync(string apkPath, CancellationToken ct = default) =>
         RunCheckedAsync(["install", "-r", apkPath], ct);
 

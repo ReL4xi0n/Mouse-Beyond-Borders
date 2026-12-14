@@ -1,7 +1,9 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
+using Mbb.Core.Adb;
 
 namespace Mbb.Tray;
 
@@ -50,6 +52,7 @@ public partial class MainWindow : Window
             var detail = _app.Status == LinkStatus.Disconnected ? _app.StatusDetail : null;
             StatusDetail.Text = detail ?? "";
             StatusDetail.Visibility = string.IsNullOrEmpty(detail) ? Visibility.Collapsed : Visibility.Visible;
+            ManualPanel.Visibility = _app.Status == LinkStatus.Disconnected ? Visibility.Visible : Visibility.Collapsed;
 
             Layout.Show(_app.Monitors, _app.Placement, phone?.Name ?? "Telefon");
 
@@ -64,6 +67,58 @@ public partial class MainWindow : Window
     }
 
     private void Reconnect_Click(object sender, RoutedEventArgs e) => _app.Reconnect();
+
+    private void Connect_Click(object sender, RoutedEventArgs e)
+    {
+        if (AddressInput.Address(AddressBox.Text) is not { } address)
+        {
+            ShowManualError("Adres anlaşılamadı. Örnek: 10.5.201.186:37573");
+            return;
+        }
+        ShowManualError(null);
+        _app.ConnectTo(address);
+    }
+
+    private async void Pair_Click(object sender, RoutedEventArgs e)
+    {
+        var pairing = AddressInput.Pairing(PairAddressBox.Text, PairCodeBox.Text);
+        if (pairing is null)
+        {
+            ShowManualError("Eşleştirme ekranındaki adresi ve 6 haneli kodu yazın. Örnek: 10.5.201.186:35777 ve 318798");
+            return;
+        }
+        var (address, code) = pairing.Value;
+        ShowManualError(null);
+        PairButton.IsEnabled = false;
+        PairButton.Content = "Eşleştiriliyor…";
+        try
+        {
+            var error = await _app.PairAsync(address, code);
+            ShowManualError(error);
+            if (error is null) PairCodeBox.Clear(); // a code works only once
+        }
+        finally
+        {
+            PairButton.IsEnabled = true;
+            PairButton.Content = "Eşleştir";
+        }
+    }
+
+    private void AddressBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) Connect_Click(sender, e);
+    }
+
+    private void PairBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && PairButton.IsEnabled) Pair_Click(sender, e);
+    }
+
+    private void ShowManualError(string? message)
+    {
+        ManualError.Text = message ?? "";
+        ManualError.Visibility = message is null ? Visibility.Collapsed : Visibility.Visible;
+    }
 
     private void SpeedBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {

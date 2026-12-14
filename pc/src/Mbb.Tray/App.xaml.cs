@@ -72,6 +72,39 @@ public partial class App : Application
 
     public void Reconnect() => _ = ConnectAsync();
 
+    /// <summary>The last attempt reached the phone but it refused this PC's key: it has to be paired again.</summary>
+    public bool NeedsPairing { get; private set; }
+
+    /// <summary>Connects to an address typed from the phone's Wireless debugging screen.</summary>
+    public void ConnectTo(string address)
+    {
+        _settings = _settings with { Device = address };
+        SaveSettings();
+        Reconnect();
+    }
+
+    /// <summary>Pairs with the code from the phone, then connects. Returns why it failed, or null.</summary>
+    public async Task<string?> PairAsync(string address, string code)
+    {
+        try
+        {
+            await new AdbClient(AdbLocator.Find(_settings.AdbPath), new ProcessRunner()).PairAsync(address, code);
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            return "adb çalıştırılamadı.";
+        }
+        catch (AdbException ex)
+        {
+            return ex.Message.Contains("Wrong password", StringComparison.OrdinalIgnoreCase)
+                ? "Kod yanlış ya da süresi doldu. Telefonda yeni bir kod alıp tekrar deneyin."
+                : $"Eşleştirilemedi: {ex.Message}";
+        }
+        NeedsPairing = false;
+        Reconnect();
+        return null;
+    }
+
     private void SetStatus(LinkStatus status, string? detail = null)
     {
         Status = status;
@@ -223,15 +256,19 @@ public partial class App : Application
             }
             catch (Exception ex) { Trace.WriteLine($"phone info: {ex.Message}"); } // only the window's labels miss it
             if (_link != link) return false; // lost while reading; OnLinkLost already set the status
+            NeedsPairing = false;
             SetStatus(LinkStatus.Connected, _settings.Device);
             return true;
         }
         catch (Exception ex)
         {
             TearDownLink();
+            NeedsPairing = ex is AdbException && AdbClient.LooksUnpaired(ex.Message);
             var reason = ex is System.ComponentModel.Win32Exception
                 ? $"adb çalıştırılamadı: {AdbLocator.Find(_settings.AdbPath)}. Android SDK platform-tools kurulu mu, appsettings.json'daki AdbPath doğru mu?"
-                : ex.Message;
+                : NeedsPairing
+                    ? "Telefon bu bilgisayarı tanımıyor (eşleşme silinmiş). Aşağıdan yeniden eşleştirin."
+                    : ex.Message;
             SetStatus(LinkStatus.Disconnected, reason);
             if (notifyOnFailure)
                 _tray!.Notify("Bağlanılamadı", $"{reason}\nBirkaç saniyede bir yeniden denenecek.");
