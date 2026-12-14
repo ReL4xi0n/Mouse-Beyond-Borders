@@ -210,12 +210,19 @@ public partial class App : Application
         {
             var adbPath = AdbLocator.Find(_settings.AdbPath);
             var apk = Resolve(_settings.ApkPath, () =>
-                Path.Combine(FindRepoRoot(), "android", "app", "build", "outputs", "apk", "debug", "app-debug.apk"));
+            {
+                // A release ships the server next to the exe; a dev build uses the one Gradle just built.
+                var beside = Path.Combine(AppContext.BaseDirectory, ServerApkName);
+                return File.Exists(beside)
+                    ? beside
+                    : Path.Combine(FindRepoRoot(), "android", "app", "build", "outputs", "apk", "debug", "app-debug.apk");
+            });
 
             var runner = new ProcessRunner();
             var finder = new PhoneFinder(adbPath, runner);
             var phone = await finder.ConnectAsync(
-                _settings.Device, string.IsNullOrWhiteSpace(_settings.DeviceSerial) ? null : _settings.DeviceSerial);            if (phone.Address != _settings.Device || (phone.Serial is not null && phone.Serial != _settings.DeviceSerial))
+                _settings.Device, string.IsNullOrWhiteSpace(_settings.DeviceSerial) ? null : _settings.DeviceSerial);
+            if (phone.Address != _settings.Device || (phone.Serial is not null && phone.Serial != _settings.DeviceSerial))
             {
                 _settings = _settings with { Device = phone.Address, DeviceSerial = phone.Serial ?? _settings.DeviceSerial };
                 SaveSettings();
@@ -432,6 +439,8 @@ public partial class App : Application
             _tray?.Notify("Ayar kaydedilemedi", ex.Message); // the change still applies until exit
         }
     }
+
+    private const string ServerApkName = "mbb-server.apk";
 
     private static string SettingsPath => Path.Combine(AppContext.BaseDirectory, "appsettings.json");
 

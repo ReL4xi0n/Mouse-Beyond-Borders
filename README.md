@@ -4,6 +4,23 @@ Control your Android phone with your PC's keyboard and mouse over Wi-Fi, the way
 
 Status: early development. See `docs/superpowers/specs/` for the design and `docs/superpowers/plans/` for the current plan.
 
+## Download and use
+
+1. Get `MouseBeyondBorders-<version>-win-x64.zip` from
+   [Releases](https://github.com/ReL4xi0n/Mouse-Beyond-Borders/releases) and unzip it into a folder of your own
+   (the app keeps its settings next to the exe). No .NET install is needed.
+2. Install adb: `winget install Google.PlatformTools` (or put `"AdbPath"` into `appsettings.json`).
+3. Phone: Settings → Developer options → turn on **Wireless debugging**, and also turn on
+   "Disable adb authorization timeout" so the pairing does not expire after a week.
+4. Start `MouseBeyondBorders.exe`. Once, pair: on the phone tap "Pair device with pairing code" and type the
+   address and code it shows into the window's **Eşleştir** box. Later starts find the phone by themselves; if
+   your network hides it, type the address from the Wireless debugging screen into **Elle bağlan**.
+5. Drag the phone in the window to the monitor side you want, then push the cursor through that side.
+   `Ctrl+Alt+Home` always returns to the PC.
+
+Windows 10/11 x64, Android 11+ (tested on a Galaxy A54, Android 16). The server APK is debug-signed and is
+installed by the app over adb; there is nothing to install on the phone by hand.
+
 ## Developer setup (Windows, no admin rights needed)
 
 ```powershell
@@ -28,8 +45,11 @@ Plan 1 (walking skeleton, `docs/superpowers/plans/2026-12-11-walking-skeleton.md
     from the phone's facing edge at the matching point.
   - Two-way clipboard for text (up to 1 MiB), on by default, switchable in the window
     (`docs/spikes/2026-12-14-clipboard.md`).
-  - Still to do: hands-on check with the phone, final review.
+  - Pairing and connecting by hand from the window, for networks where mDNS does not reach the PC.
+  - Still to do: hands-on check of placement and clipboard with the phone.
 - Open issue: on the office Wi-Fi, wireless debugging keeps switching itself off (see `docs/spikes/2026-12-11-network.md`).
+  Moving adb to a fixed port (`adb tcpip 5555`) was tried and reverted: on the A54 it killed wireless debugging's
+  own listener while the phone still showed it as on.
 - Still to do in Plan 1: hands-on check of the tray app, final review.
 - Spike results: `docs/spikes/`. Throwaway spike code: branch `spike/pointer`.
 
