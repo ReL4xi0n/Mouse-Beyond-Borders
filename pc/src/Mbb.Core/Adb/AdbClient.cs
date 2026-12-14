@@ -19,8 +19,9 @@ public sealed class AdbClient(string adbPath, IProcessRunner runner, string? ser
     }
 
     /// <summary>
-    /// `adb connect` says "failed to connect" when the phone answered but refused this PC's key (the pairing
-    /// is gone), and "cannot connect" when nothing listens on the port.
+    /// `adb connect` says "failed to connect" when something answered on the port but the adb handshake failed
+    /// (the pairing is gone, or the port belongs to another service on the phone, e.g. after wireless debugging
+    /// went off), and "cannot connect" when nothing listens on the port.
     /// </summary>
     public static bool LooksUnpaired(string message) =>
         message.Contains("failed to connect", StringComparison.OrdinalIgnoreCase);

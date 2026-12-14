@@ -267,7 +267,7 @@ public partial class App : Application
             var reason = ex is System.ComponentModel.Win32Exception
                 ? $"adb çalıştırılamadı: {AdbLocator.Find(_settings.AdbPath)}. Android SDK platform-tools kurulu mu, appsettings.json'daki AdbPath doğru mu?"
                 : NeedsPairing
-                    ? "Telefon bu bilgisayarı tanımıyor (eşleşme silinmiş). Aşağıdan yeniden eşleştirin."
+                    ? "Telefon bağlantıyı kabul etmedi. Kablosuz hata ayıklama kapalı olabilir (açıp ekrandaki adresi aşağıya yazın) ya da eşleşme silinmiş olabilir (aşağıdan eşleştirin)."
                     : ex.Message;
             SetStatus(LinkStatus.Disconnected, reason);
             if (notifyOnFailure)
