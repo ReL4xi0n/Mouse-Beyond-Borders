@@ -196,12 +196,17 @@ public partial class App : Application
             link.Connect(ForwardPort);
             link.Send(PointerSpeed.FromMultiplier(_settings.PointerSpeed));
             // The phone returns control through the edge that faces the PC.
-            link.Send(new SetPhoneEdge((byte)_settings.PlacementOrDefault.Side.Opposite()));
+            link.Send(new SetPhoneEdge((byte)PhoneLayout.PhoneEdge(Monitors, _settings.PlacementOrDefault)));
             StartClipboard(link);
 
             StartRouting(link);
-            try { Phone = await PhoneInfo.ReadAsync(adb, phone.Address); }
+            try
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                Phone = await PhoneInfo.ReadAsync(adb, phone.Address, timeout.Token);
+            }
             catch (Exception ex) { Trace.WriteLine($"phone info: {ex.Message}"); } // only the window's labels miss it
+            if (_link != link) return false; // lost while reading; OnLinkLost already set the status
             SetStatus(LinkStatus.Connected, _settings.Device);
             return true;
         }
@@ -278,7 +283,8 @@ public partial class App : Application
     private void StartClipboard(IPhoneLink link)
     {
         _clipboard = _settings.ClipboardSync && _clipboardWatcher is not null
-            ? new ClipboardSync(link.Send, text => Dispatcher.BeginInvoke(() => ClipboardWatcher.WriteText(text)))
+            // 16 kB pieces, paced by the link: a long text never holds up the mouse for long.
+            ? new ClipboardSync(link.Send, text => Dispatcher.BeginInvoke(() => ClipboardWatcher.WriteText(text)), chunkSize: 16_000)
             : null;
     }
 
@@ -305,7 +311,7 @@ public partial class App : Application
     {
         if (_router is { } router) router.Zone = CurrentZone();
         if (_link is { IsConnected: true } link)
-            link.Send(new SetPhoneEdge((byte)_settings.PlacementOrDefault.Side.Opposite()));
+            link.Send(new SetPhoneEdge((byte)PhoneLayout.PhoneEdge(Monitors, _settings.PlacementOrDefault)));
         StateChanged?.Invoke();
     }
 
@@ -313,17 +319,29 @@ public partial class App : Application
         Dispatcher.BeginInvoke(() =>
         {
             Monitors = Mbb.Tray.Monitors.Current();
-            ApplyPlacement(); // the zone falls back to the primary monitor if the phone's monitor is gone
+            // The parked cursor position and the zone both come from the monitors: start routing afresh, with
+            // control back on the PC, rather than leave the cursor parked where there may be no screen now.
+            if (_link is { IsConnected: true } link)
+            {
+                StopRouting();
+                StartRouting(link);
+            }
+            ApplyPlacement(); // the zone falls back to a free side if the phone's monitor or side is gone
         });
 
-    private void TearDownLink()
+    private void StopRouting()
     {
-        _clipboard = null;
         _hooks?.Dispose();
         _hooks = null;
         _router?.ForcePc();
         _router?.Dispose();
         _router = null;
+    }
+
+    private void TearDownLink()
+    {
+        _clipboard = null;
+        StopRouting();
         var link = _link;
         _link = null; // first, so a late Disconnected from this link is recognised as ours and ignored
         link?.Dispose();

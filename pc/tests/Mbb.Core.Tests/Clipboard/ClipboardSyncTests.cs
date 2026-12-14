@@ -78,4 +78,30 @@ public class ClipboardSyncTests
         _sync.OnRemote(new ClipboardChunk(true, Encoding.UTF8.GetBytes("sonra")));
         Assert.Equal(["sonra"], _written);
     }
+
+    [Fact]
+    public void ChunkSizeCanBeSmaller()
+    {
+        var sync = new ClipboardSync(_sent.Add, _written.Add, chunkSize: 16_000);
+        sync.OnLocal(new string('a', 40_000));
+        Assert.Equal([16_000, 16_000, 8_000], Chunks.Select(c => c.Data.Length));
+    }
+
+    [Fact]
+    public void SendingDoesNotBlockIncomingText()
+    {
+        // While a long text goes out, text from the other side must still get through (no shared lock held).
+        var incoming = new ClipboardChunk(true, Encoding.UTF8.GetBytes("gelen"));
+        ClipboardSync? sync = null;
+        var finished = true;
+        sync = new ClipboardSync(_ =>
+        {
+            var other = new Thread(() => sync!.OnRemote(incoming));
+            other.Start();
+            finished &= other.Join(TimeSpan.FromSeconds(2));
+        }, _written.Add);
+        sync.OnLocal("giden");
+        Assert.True(finished);
+        Assert.Equal(["gelen"], _written);
+    }
 }

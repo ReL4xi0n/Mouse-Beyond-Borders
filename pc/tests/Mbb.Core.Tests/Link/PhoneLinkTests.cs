@@ -109,4 +109,51 @@ public class PhoneLinkTests
         Assert.True(link.IsConnected);
         listener.Stop();
     }
+
+    /// <summary>The link pings once as soon as it connects; these tests look past it.</summary>
+    private static Message? NextNotPing(FrameReader reader)
+    {
+        while (true)
+        {
+            var m = reader.ReadNext();
+            if (m is not Ping) return m;
+        }
+    }
+
+    [Fact]
+    public async Task Clipboard_YieldsToInput()
+    {
+        var (listener, port) = Listen();
+        using var link = new PhoneLink(pingInterval: TimeSpan.FromHours(1), bulkInterval: TimeSpan.FromMilliseconds(50));
+        link.Send(new ClipboardChunk(false, new byte[10]));
+        link.Send(new ClipboardChunk(true, new byte[10]));
+        link.Send(new MouseMove(5, 0));
+
+        link.Connect(port);
+        using var server = await listener.AcceptTcpClientAsync();
+        var reader = new FrameReader(server.GetStream());
+
+        Assert.Equal(new MouseMove(5, 0), NextNotPing(reader));
+        Assert.IsType<ClipboardChunk>(NextNotPing(reader));
+        Assert.IsType<ClipboardChunk>(NextNotPing(reader));
+        listener.Stop();
+    }
+
+    [Fact]
+    public async Task Clipboard_ChunksArePaced()
+    {
+        var (listener, port) = Listen();
+        using var link = new PhoneLink(pingInterval: TimeSpan.FromHours(1), bulkInterval: TimeSpan.FromMilliseconds(100));
+        for (var i = 0; i < 3; i++) link.Send(new ClipboardChunk(i == 2, new byte[10]));
+
+        link.Connect(port);
+        using var server = await listener.AcceptTcpClientAsync();
+        var reader = new FrameReader(server.GetStream());
+        NextNotPing(reader);
+        var clock = Stopwatch.StartNew();
+        NextNotPing(reader);
+        NextNotPing(reader);
+        Assert.True(clock.ElapsedMilliseconds >= 180, $"3 chunks in {clock.ElapsedMilliseconds} ms");
+        listener.Stop();
+    }
 }

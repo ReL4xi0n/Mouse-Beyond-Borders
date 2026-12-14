@@ -17,9 +17,29 @@ public static class PhoneLayout
             var zone = ZoneOn(monitor, placement.Side, placement.Center);
             if (IsFree(monitors, zone)) return zone;
         }
+        // Fall back to a free side, the default one first; a side another monitor touches would send the pointer
+        // to the phone instead of that monitor.
         var primary = Primary(monitors);
-        return ZoneOn(primary, PhonePlacement.Default.Side, PhonePlacement.Default.Center);
+        foreach (var monitor2 in monitors.OrderBy(m => m == primary ? 0 : 1))
+        {
+            foreach (var side in FallbackSides)
+            {
+                var center = monitor2 == primary && side == PhonePlacement.Default.Side ? PhonePlacement.Default.Center : 0.5;
+                var zone = ZoneOn(monitor2, side, center);
+                if (IsFree(monitors, zone)) return zone;
+            }
+        }
+        return ZoneOn(primary, PhonePlacement.Default.Side, PhonePlacement.Default.Center); // every side is touched
     }
+
+    private static readonly ScreenSide[] FallbackSides = [ScreenSide.Bottom, ScreenSide.Top, ScreenSide.Right, ScreenSide.Left];
+
+    /// <summary>
+    /// The phone edge that returns control to the PC: the one facing the zone actually in use, which differs from the
+    /// saved side when the saved monitor is gone or its side is taken.
+    /// </summary>
+    public static ScreenSide PhoneEdge(IReadOnlyList<MonitorInfo> monitors, PhonePlacement placement) =>
+        Zone(monitors, placement).Side.Opposite();
 
     /// <summary>The free side nearest to the screen point (x, y), centred on the point's projection; null if none is free.</summary>
     public static PhonePlacement? Snap(IReadOnlyList<MonitorInfo> monitors, double x, double y)

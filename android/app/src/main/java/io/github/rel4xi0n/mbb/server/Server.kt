@@ -36,6 +36,10 @@ object Server {
     /** Pixels per count measured on a Galaxy A54 in the tuned mode, for when calibration fails. */
     private const val FALLBACK_PIXELS_PER_COUNT = 0.042
 
+    /** Clipboard text goes out in 16 kB pieces, one per 80 ms (about 200 kB/s). */
+    private const val CLIPBOARD_CHUNK = 16_000
+    private const val CLIPBOARD_PACE_MS = 80L
+
     @JvmStatic
     fun main(args: Array<String>) {
         val pointer = PointerSettings(Shell.SYSTEM, POINTER_STASH)
@@ -63,15 +67,23 @@ object Server {
                             if (m is ClipboardChunk) {
                                 outgoing += m.data.size
                                 if (m.last) log("clipboard → PC ($outgoing bytes)").also { outgoing = 0 }
+                                // Paced, so pongs and edge hits never queue behind a long text on a slow link.
+                                else Thread.sleep(CLIPBOARD_PACE_MS)
                             }
                         },
                         write = { text ->
                             phoneClipboard.write(text)
                             log("clipboard ← PC (${text.toByteArray().size} bytes)")
                         },
+                        chunkSize = CLIPBOARD_CHUNK,
                     )
                     clipboard = phoneClipboard
-                    phoneClipboard.listen { sync.onLocal(phoneClipboard.read()) }
+                    // Read and send on our own thread: the listener runs on a binder thread, and sending is paced.
+                    val clipboardThread = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+                        Thread(r, "mbb-clipboard-send").apply { isDaemon = true }
+                    }
+                    clipboardSender = clipboardThread
+                    phoneClipboard.listen { clipboardThread.execute { sync.onLocal(phoneClipboard.read()) } }
                     val dispatcher = Dispatcher(mouse, keyboard, cursor, scaler, display, sync::onRemote, ::wakeScreen)
                     serveOnce(client.inputStream, out, dispatcher)
                 } catch (e: Exception) {
@@ -79,6 +91,8 @@ object Server {
                 } finally {
                     clipboard?.close()
                     clipboard = null
+                    clipboardSender?.shutdownNow()
+                    clipboardSender = null
                     mouse.close()
                     keyboard.close()
                     pointer.restore()
@@ -159,6 +173,7 @@ object Server {
     private fun fitsShort(v: Int) = v in Short.MIN_VALUE..Short.MAX_VALUE
 
     private var clipboard: ShellClipboard? = null
+    private var clipboardSender: java.util.concurrent.ExecutorService? = null
 
     /** Replies (link thread) and clipboard changes (listener thread) share the stream: one frame at a time. */
     private fun send(out: OutputStream, m: Message) {

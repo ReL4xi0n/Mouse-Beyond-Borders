@@ -45,7 +45,9 @@ class ShellClipboard(private val log: (String) -> Unit) : PhoneClipboard, AutoCl
 
     override fun read(): String? = try {
         val clip = get?.invoke(service, *args(get, null)) as ClipData?
-        clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+        // Password managers mark copies as sensitive: those stay on the phone.
+        val sensitive = clip?.description?.extras?.getBoolean(EXTRA_IS_SENSITIVE) == true
+        if (sensitive) null else clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
     } catch (e: Exception) {
         log("clipboard read failed: ${e.cause ?: e}")
         null
@@ -60,6 +62,7 @@ class ShellClipboard(private val log: (String) -> Unit) : PhoneClipboard, AutoCl
     }
 
     override fun listen(onChange: () -> Unit) {
+        if (service == null) return // already logged; polling could not read anything either
         val l = object : IOnPrimaryClipChangedListener.Stub() {
             override fun dispatchPrimaryClipChanged() = onChange()
         }
@@ -96,6 +99,8 @@ class ShellClipboard(private val log: (String) -> Unit) : PhoneClipboard, AutoCl
 
     private companion object {
         const val PACKAGE = "com.android.shell"
+        /** ClipDescription.EXTRA_IS_SENSITIVE (API 33); apps on older versions may set it too. */
+        const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
         const val POLL_MS = 500L
     }
 }

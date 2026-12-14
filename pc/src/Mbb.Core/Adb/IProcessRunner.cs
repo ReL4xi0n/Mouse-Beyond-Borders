@@ -19,7 +19,16 @@ public sealed class ProcessRunner : IProcessRunner
             ?? throw new InvalidOperationException($"Could not start {exe}");
         var stdout = process.StandardOutput.ReadToEndAsync(ct);
         var stderr = process.StandardError.ReadToEndAsync(ct);
-        await process.WaitForExitAsync(ct);
+        try
+        {
+            await process.WaitForExitAsync(ct);
+        }
+        catch (OperationCanceledException)
+        {
+            // A timed-out adb call (e.g. the phone vanished mid-command) must not linger.
+            try { process.Kill(entireProcessTree: true); } catch { /* already gone */ }
+            throw;
+        }
         return (process.ExitCode, await stdout + await stderr);
     }
 

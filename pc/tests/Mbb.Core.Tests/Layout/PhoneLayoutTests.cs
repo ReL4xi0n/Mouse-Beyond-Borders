@@ -114,4 +114,23 @@ public class PhoneLayoutTests
         Assert.Equal(ScreenSide.Top, ScreenSide.Bottom.Opposite());
         Assert.Equal(ScreenSide.Right, ScreenSide.Left.Opposite());
     }
+
+    [Fact]
+    public void Zone_FallbackAvoidsASharedSide()
+    {
+        // An external primary above the laptop screen: the primary's bottom is shared, so the phone may not sit there.
+        var laptop = new MonitorInfo(@"\\.\DISPLAY2", new Rect(0, 1080, 1920, 2160), Primary: false);
+        var zone = PhoneLayout.Zone([Primary, laptop], PhonePlacement.Default);
+        Assert.True(PhoneLayout.IsFree([Primary, laptop], zone));
+        Assert.Equal(ScreenSide.Top, zone.Side);
+    }
+
+    [Fact]
+    public void PhoneEdge_FollowsTheZoneInUse_NotTheSavedSide()
+    {
+        // Saved at the left of a monitor that is gone: the zone falls back to the primary's bottom, so the phone
+        // must watch its top edge, not its right edge.
+        var saved = new PhonePlacement(@"\\.\DISPLAY7", ScreenSide.Left, 0.5);
+        Assert.Equal(ScreenSide.Top, PhoneLayout.PhoneEdge([Primary], saved));
+    }
 }

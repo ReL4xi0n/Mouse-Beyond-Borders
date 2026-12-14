@@ -8,13 +8,19 @@ namespace Mbb.Core.Link;
 /// <summary>
 /// TCP connection to the input server through the `adb forward` port.
 /// Sending is queued and done on its own thread; consecutive mouse moves are merged before sending.
+/// Clipboard chunks wait until no input is queued and go at most one per <c>bulkInterval</c>, so a long text
+/// never sits in front of mouse moves and pings on a slow link.
 /// A ping every <c>pingInterval</c> keeps watch: no pong within <c>timeout</c> means the phone is gone.
 /// </summary>
-public sealed class PhoneLink(TimeSpan? pingInterval = null, TimeSpan? timeout = null) : IPhoneLink, IDisposable
+public sealed class PhoneLink(TimeSpan? pingInterval = null, TimeSpan? timeout = null, TimeSpan? bulkInterval = null)
+    : IPhoneLink, IDisposable
 {
     private readonly TimeSpan _pingInterval = pingInterval ?? TimeSpan.FromSeconds(1);
     private readonly TimeSpan _timeout = timeout ?? TimeSpan.FromSeconds(3);
+    private readonly long _bulkIntervalMs = (long)(bulkInterval ?? TimeSpan.FromMilliseconds(80)).TotalMilliseconds;
     private readonly Channel<Message> _queue = Channel.CreateUnbounded<Message>(new() { SingleReader = true });
+    private readonly System.Collections.Concurrent.ConcurrentQueue<Message> _bulk = new();
+    private readonly SemaphoreSlim _signal = new(0);
     private readonly CancellationTokenSource _stop = new();
     private TcpClient? _client;
     private NetworkStream? _stream;
@@ -27,7 +33,12 @@ public sealed class PhoneLink(TimeSpan? pingInterval = null, TimeSpan? timeout =
 
     public bool IsConnected => _stream is not null && Volatile.Read(ref _disconnected) == 0;
 
-    public void Send(Message message) => _queue.Writer.TryWrite(message);
+    public void Send(Message message)
+    {
+        if (message is ClipboardChunk) _bulk.Enqueue(message);
+        else _queue.Writer.TryWrite(message);
+        _signal.Release();
+    }
 
     public void Connect(int port)
     {
@@ -44,15 +55,25 @@ public sealed class PhoneLink(TimeSpan? pingInterval = null, TimeSpan? timeout =
     private void SendLoop()
     {
         var reader = _queue.Reader;
+        long nextBulk = 0;
         try
         {
-            while (reader.WaitToReadAsync(_stop.Token).AsTask().GetAwaiter().GetResult())
+            while (!_stop.IsCancellationRequested)
             {
-                while (reader.TryRead(out var message))
+                if (reader.TryRead(out var message))
                 {
                     if (message is MouseMove move) message = Coalesce(reader, move);
                     _stream!.Write(FrameWriter.Encode(message));
+                    continue;
                 }
+                var now = Environment.TickCount64;
+                if (now >= nextBulk && _bulk.TryDequeue(out var chunk))
+                {
+                    _stream!.Write(FrameWriter.Encode(chunk));
+                    nextBulk = now + _bulkIntervalMs;
+                    continue;
+                }
+                _signal.Wait(_bulk.IsEmpty ? Timeout.Infinite : (int)Math.Max(1, nextBulk - now), _stop.Token);
             }
         }
         catch (Exception) when (_stop.IsCancellationRequested) { }

@@ -6,15 +6,16 @@ namespace Mbb.Tray;
 
 /// <summary>
 /// Tells when the Windows clipboard changes (WM_CLIPBOARDUPDATE to a message-only window), and reads or writes
-/// its text. Windows lets one process open the clipboard at a time, so a busy clipboard is retried briefly.
-/// Create and use on the UI thread.
+/// its text. Windows lets one process open the clipboard at a time; WPF already retries a busy clipboard for
+/// about a second, so a clipboard still busy after that is skipped. Create and use on the UI thread.
 /// </summary>
 internal sealed class ClipboardWatcher : IDisposable
 {
     private const int WmClipboardUpdate = 0x031D;
     private const int HwndMessage = -3;
-    private const int Tries = 5;
-    private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(30);
+    /// <summary>Set by password managers: the copy must not be watched, kept in history or synced.</summary>
+    private const string Exclude = "ExcludeClipboardContentFromMonitorProcessing";
+    private const string HistoryAllowed = "CanIncludeInClipboardHistory";
 
     private readonly HwndSource _window;
 
@@ -43,21 +44,33 @@ internal sealed class ClipboardWatcher : IDisposable
         return IntPtr.Zero;
     }
 
-    /// <summary>The clipboard's text, or null when it holds no text or stays busy.</summary>
-    public static string? ReadText() =>
-        Retry(() => WpfClipboard.ContainsText() ? WpfClipboard.GetText() : null);
-
-    public static void WriteText(string text) =>
-        Retry<object?>(() => { WpfClipboard.SetDataObject(text, copy: true); return null; });
-
-    private static T? Retry<T>(Func<T> action)
+    /// <summary>The clipboard's text, or null when it holds no text, is marked sensitive, or stays busy.</summary>
+    public static string? ReadText()
     {
-        for (var i = 1; ; i++)
+        try
         {
-            try { return action(); }
-            catch (COMException) when (i < Tries) { Thread.Sleep(Pause); }
-            catch (COMException) { return default; } // another app keeps it open; skip this change
+            var data = WpfClipboard.GetDataObject();
+            if (data is null || !data.GetDataPresent(System.Windows.DataFormats.UnicodeText)) return null;
+            if (IsSensitive(data)) return null;
+            return data.GetData(System.Windows.DataFormats.UnicodeText) as string;
         }
+        catch (COMException) { return null; } // another app keeps it open; skip this change
+        catch (ExternalException) { return null; }
+    }
+
+    private static bool IsSensitive(System.Windows.IDataObject data)
+    {
+        if (data.GetDataPresent(Exclude)) return true;
+        // A DWORD 0 means "keep out of clipboard history": a password, for instance.
+        return data.GetDataPresent(HistoryAllowed)
+               && data.GetData(HistoryAllowed) is System.IO.MemoryStream { Length: >= 4 } s
+               && BitConverter.ToInt32(s.ToArray(), 0) == 0;
+    }
+
+    public static void WriteText(string text)
+    {
+        try { WpfClipboard.SetDataObject(text, copy: true); }
+        catch (ExternalException) { /* busy for over a second: this one text is not synced */ }
     }
 
     public void Dispose()

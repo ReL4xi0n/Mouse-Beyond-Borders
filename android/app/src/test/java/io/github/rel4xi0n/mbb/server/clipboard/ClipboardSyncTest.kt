@@ -69,4 +69,28 @@ class ClipboardSyncTest {
         sync.onLocal("x")
         assertEquals(listOf("y", "x"), chunks().map { String(it.data) })
     }
+
+    @Test
+    fun chunkSizeCanBeSmaller() {
+        val small = ClipboardSync(send = { sent += it }, write = {}, chunkSize = 16_000)
+        small.onLocal("a".repeat(40_000))
+        assertEquals(listOf(16_000, 16_000, 8_000), chunks().map { it.data.size })
+    }
+
+    @Test
+    fun sendingDoesNotBlockIncomingText() {
+        // While a long text goes out, text from the PC must still get through (no shared lock held).
+        val incoming = ClipboardChunk(true, "gelen".toByteArray())
+        var finished = true
+        lateinit var sync: ClipboardSync
+        sync = ClipboardSync(send = {
+            val other = Thread { sync.onRemote(incoming) }
+            other.start()
+            other.join(2000)
+            finished = finished && !other.isAlive
+        }, write = { written += it })
+        sync.onLocal("giden")
+        assertTrue(finished)
+        assertEquals(listOf("gelen"), written)
+    }
 }
