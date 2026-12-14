@@ -21,6 +21,11 @@ android {
         }
     }
 
+    buildFeatures {
+        // IOnPrimaryClipChangedListener: a hidden framework interface the clipboard listener implements.
+        aidl = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

@@ -3,6 +3,7 @@ package io.github.rel4xi0n.mbb.server
 import android.net.LocalServerSocket
 import io.github.rel4xi0n.mbb.server.hid.HidDescriptors
 import io.github.rel4xi0n.mbb.server.hid.MouseReports
+import io.github.rel4xi0n.mbb.server.protocol.ClipboardChunk
 import io.github.rel4xi0n.mbb.server.protocol.FrameReader
 import io.github.rel4xi0n.mbb.server.protocol.FrameWriter
 import io.github.rel4xi0n.mbb.server.protocol.Message
@@ -10,6 +11,8 @@ import io.github.rel4xi0n.mbb.server.protocol.Ping
 import io.github.rel4xi0n.mbb.server.protocol.Pong
 import io.github.rel4xi0n.mbb.server.protocol.ScreenInfo
 import io.github.rel4xi0n.mbb.server.uhid.UhidDevice
+import io.github.rel4xi0n.mbb.server.clipboard.ClipboardSync
+import io.github.rel4xi0n.mbb.server.clipboard.ShellClipboard
 import io.github.rel4xi0n.mbb.server.protocol.MouseMove
 import java.io.BufferedInputStream
 import java.io.InputStream
@@ -52,11 +55,30 @@ object Server {
                     val out = client.outputStream
                     screen?.let { send(out, it) }
                     val display = DisplayManagerDisplaySize(screen?.let { Size(it.width, it.height) })
-                    val dispatcher = Dispatcher(mouse, keyboard, cursor, scaler, display, ::wakeScreen)
+                    val phoneClipboard = ShellClipboard(::log)
+                    var outgoing = 0
+                    val sync = ClipboardSync(
+                        send = { m ->
+                            try { send(out, m) } catch (e: java.io.IOException) { /* the client is going; serveOnce sees it */ }
+                            if (m is ClipboardChunk) {
+                                outgoing += m.data.size
+                                if (m.last) log("clipboard → PC ($outgoing bytes)").also { outgoing = 0 }
+                            }
+                        },
+                        write = { text ->
+                            phoneClipboard.write(text)
+                            log("clipboard ← PC (${text.toByteArray().size} bytes)")
+                        },
+                    )
+                    clipboard = phoneClipboard
+                    phoneClipboard.listen { sync.onLocal(phoneClipboard.read()) }
+                    val dispatcher = Dispatcher(mouse, keyboard, cursor, scaler, display, sync::onRemote, ::wakeScreen)
                     serveOnce(client.inputStream, out, dispatcher)
                 } catch (e: Exception) {
                     log("client error: $e")
                 } finally {
+                    clipboard?.close()
+                    clipboard = null
                     mouse.close()
                     keyboard.close()
                     pointer.restore()
@@ -136,9 +158,15 @@ object Server {
 
     private fun fitsShort(v: Int) = v in Short.MIN_VALUE..Short.MAX_VALUE
 
+    private var clipboard: ShellClipboard? = null
+
+    /** Replies (link thread) and clipboard changes (listener thread) share the stream: one frame at a time. */
     private fun send(out: OutputStream, m: Message) {
-        out.write(FrameWriter.encode(m))
-        out.flush()
+        val frame = FrameWriter.encode(m)
+        synchronized(out) {
+            out.write(frame)
+            out.flush()
+        }
     }
 
     private fun wakeScreen() {

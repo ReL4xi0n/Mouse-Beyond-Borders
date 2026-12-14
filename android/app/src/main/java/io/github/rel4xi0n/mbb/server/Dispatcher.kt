@@ -3,6 +3,7 @@ package io.github.rel4xi0n.mbb.server
 import io.github.rel4xi0n.mbb.server.hid.HidSink
 import io.github.rel4xi0n.mbb.server.hid.MouseReports
 import io.github.rel4xi0n.mbb.server.hid.keyboardReport
+import io.github.rel4xi0n.mbb.server.protocol.ClipboardChunk
 import io.github.rel4xi0n.mbb.server.protocol.EdgeHit
 import io.github.rel4xi0n.mbb.server.protocol.EnterAt
 import io.github.rel4xi0n.mbb.server.protocol.KeyboardReport
@@ -28,6 +29,7 @@ class Dispatcher(
     private val cursor: CursorLocator = CursorLocator { null },
     private val scaler: PointerScaler = PointerScaler(),
     private val display: DisplaySize = DisplaySize { null },
+    private val clipboard: (ClipboardChunk) -> Unit = {},
     private val wake: () -> Unit,
 ) {
     private val mouseReports = MouseReports()
@@ -48,6 +50,7 @@ class Dispatcher(
             is KeyboardReport -> keyboard.send(keyboardReport(m.modifiers, m.usages))
             ReleaseAll -> releaseAll()
             Wake -> wake()
+            is ClipboardChunk -> clipboard(m)
             else -> Unit // Ping is answered by the server; phone-to-PC messages never arrive here
         }
         return null

@@ -252,4 +252,13 @@ class DispatcherTest {
 
         assertEquals(EdgeHit(EdgeHit.TOP, 93), FrameReader(ByteArrayInputStream(out.toByteArray())).readNext())
     }
+
+    @Test
+    fun clipboardChunksGoToTheClipboard() {
+        val got = mutableListOf<io.github.rel4xi0n.mbb.server.protocol.ClipboardChunk>()
+        val d = Dispatcher(mouse, keyboard, clipboard = { got += it }) { }
+        val chunk = io.github.rel4xi0n.mbb.server.protocol.ClipboardChunk(true, "x".toByteArray())
+        assertEquals(null, d.handle(chunk))
+        assertEquals(listOf(chunk), got)
+    }
 }
