@@ -15,8 +15,18 @@ public partial class App : Application
 {
     private const int ForwardPort = 27184;
 
-    /// <summary>PointerSpeed: phone pixels per PC pixel (1 = the phone cursor moves like the PC's).</summary>
-    private sealed record Settings(string Device = "", string AdbPath = "", string ApkPath = "", double PointerSpeed = 1.0);
+    /// <summary>
+    /// Device: the phone's last wireless-debugging ip:port; DeviceSerial: its hardware serial, used to find it
+    /// again when the port or network changes. Both are learnt and saved by the app.
+    /// PointerSpeed: phone pixels per PC pixel (1 = the phone cursor moves like the PC's).
+    /// </summary>
+    private sealed record Settings(
+        string Device = "", string DeviceSerial = "", string AdbPath = "", string ApkPath = "", double PointerSpeed = 1.0);
+
+    private static readonly TimeSpan FirstRetry = TimeSpan.FromSeconds(3), MaxRetry = TimeSpan.FromSeconds(15);
+    private CancellationTokenSource? _retry;
+    private bool _connecting;
+    private bool _exiting;
 
     private Settings _settings = new();
     private TrayIcon? _tray;
@@ -44,17 +54,56 @@ public partial class App : Application
             pointerSpeed: _settings.PointerSpeed,
             setPointerSpeed: SetPointerSpeed);
 
-        if (string.IsNullOrWhiteSpace(_settings.Device))
-        {
-            _tray.SetStatus(LinkStatus.Disconnected, "appsettings.json: Device boş");
-            _tray.Notify("Telefon adresi yok", "appsettings.json içindeki \"Device\" alanına telefonun IP:port adresini yazın.");
-            return;
-        }
+        // With no saved address the phone is still found if it is the only one advertising wireless debugging.
         _ = ConnectAsync();
     }
 
+    /// <summary>Connect now (start-up, or the menu); on failure keep retrying in the background.</summary>
     private async Task ConnectAsync()
     {
+        _retry?.Cancel();
+        _retry = null;
+        if (!await TryConnectAsync(notifyOnFailure: true)) ScheduleReconnect();
+    }
+
+    /// <summary>Retries with a growing pause until connected, the user connects by hand, or the app exits.</summary>
+    private void ScheduleReconnect()
+    {
+        if (_exiting || _retry is not null) return;
+        var cts = new CancellationTokenSource();
+        _retry = cts;
+        _ = RetryLoopAsync();
+
+        async Task RetryLoopAsync()
+        {
+            var delay = FirstRetry;
+            while (!cts.IsCancellationRequested)
+            {
+                try { await Task.Delay(delay, cts.Token); }
+                catch (OperationCanceledException) { return; }
+                if (await TryConnectAsync(notifyOnFailure: false))
+                {
+                    if (_retry == cts) _retry = null;
+                    _tray!.Notify("Telefona yeniden bağlanıldı", _settings.Device);
+                    return;
+                }
+                delay = TimeSpan.FromSeconds(Math.Min(delay.TotalSeconds * 2, MaxRetry.TotalSeconds));
+            }
+        }
+    }
+
+    private void OnLinkLost(PhoneLink link)
+    {
+        if (_link != link || _exiting) return; // an old link, or one we closed ourselves
+        _tray!.SetStatus(LinkStatus.Disconnected, "yeniden bağlanılıyor…");
+        _tray.Notify("Telefon bağlantısı koptu", "Kontrol PC'ye döndü. Telefon yeniden bulununca kendiliğinden bağlanılacak.");
+        ScheduleReconnect();
+    }
+
+    private async Task<bool> TryConnectAsync(bool notifyOnFailure)
+    {
+        if (_connecting || _exiting) return false;
+        _connecting = true;
         TearDownLink();
         _tray!.SetStatus(LinkStatus.Connecting);
         try
@@ -68,32 +117,50 @@ public partial class App : Application
                 Path.Combine(FindRepoRoot(), "android", "app", "build", "outputs", "apk", "debug", "app-debug.apk"));
 
             var runner = new ProcessRunner();
-            await new AdbClient(adbPath, runner).ConnectAsync(_settings.Device);
-            var adb = new AdbClient(adbPath, runner, _settings.Device);
+            var phone = await new PhoneFinder(adbPath, runner).ConnectAsync(
+                _settings.Device, string.IsNullOrWhiteSpace(_settings.DeviceSerial) ? null : _settings.DeviceSerial);
+            if (phone.Address != _settings.Device || (phone.Serial is not null && phone.Serial != _settings.DeviceSerial))
+            {
+                _settings = _settings with { Device = phone.Address, DeviceSerial = phone.Serial ?? _settings.DeviceSerial };
+                SaveSettings();
+            }
+            var adb = new AdbClient(adbPath, runner, phone.Address);
             await adb.InstallAsync(apk);
             var apkOnPhone = await adb.GetApkPathAsync(AdbClient.Package);
             await adb.StopServerAsync();
             _server = adb.StartServer(apkOnPhone);
-            await Task.Delay(1500);
+            // Read its output for as long as it runs (an unread pipe would block it) and wait until it listens.
+            var readiness = new ServerReadiness();
+            _server.OutputDataReceived += (_, e) => readiness.OnLine(e.Data);
+            _server.ErrorDataReceived += (_, e) => { if (e.Data is not null) readiness.OnLine(e.Data); };
+            _server.BeginOutputReadLine();
+            _server.BeginErrorReadLine();
+            await readiness.Ready.WaitAsync(TimeSpan.FromSeconds(15));
             await adb.ForwardAsync(ForwardPort, "mbb");
 
-            _link = new PhoneLink();
-            _link.Disconnected += () => Dispatcher.Invoke(() =>
-            {
-                _tray.SetStatus(LinkStatus.Disconnected);
-                _tray.Notify("Telefon bağlantısı koptu", "Kontrol PC'ye döndü. Menüden yeniden bağlanabilirsiniz.");
-            });
-            _link.Received += OnPhoneMessage;
-            _link.Connect(ForwardPort);
-            _link.Send(PointerSpeed.FromMultiplier(_settings.PointerSpeed));
+            var link = new PhoneLink();
+            // BeginInvoke: never block the link's thread on the UI thread.
+            link.Disconnected += () => Dispatcher.BeginInvoke(() => OnLinkLost(link));
+            link.Received += OnPhoneMessage;
+            _link = link;
+            link.Connect(ForwardPort);
+            link.Send(PointerSpeed.FromMultiplier(_settings.PointerSpeed));
 
-            StartRouting(_link);
+            StartRouting(link);
             _tray.SetStatus(LinkStatus.Connected, _settings.Device);
+            return true;
         }
         catch (Exception ex)
         {
+            TearDownLink();
             _tray.SetStatus(LinkStatus.Disconnected, ex.Message);
-            _tray.Notify("Bağlanılamadı", ex.Message);
+            if (notifyOnFailure)
+                _tray.Notify("Bağlanılamadı", $"{ex.Message}\nBirkaç saniyede bir yeniden denenecek.");
+            return false;
+        }
+        finally
+        {
+            _connecting = false;
         }
     }
 
@@ -153,8 +220,9 @@ public partial class App : Application
         _router?.ForcePc();
         _router?.Dispose();
         _router = null;
-        _link?.Dispose();
-        _link = null;
+        var link = _link;
+        _link = null; // first, so a late Disconnected from this link is recognised as ours and ignored
+        link?.Dispose();
         try { _server?.Kill(); } catch { /* already gone */ }
         _server = null;
         CursorHider.Restore();
@@ -162,6 +230,8 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _exiting = true;
+        _retry?.Cancel();
         TearDownLink();
         _tray?.Dispose();
         base.OnExit(e);
@@ -171,13 +241,18 @@ public partial class App : Application
     {
         _settings = _settings with { PointerSpeed = speed };
         if (_link is { IsConnected: true } link) link.Send(PointerSpeed.FromMultiplier(speed));
+        SaveSettings();
+    }
+
+    private void SaveSettings()
+    {
         try
         {
             File.WriteAllText(SettingsPath, JsonSerializer.Serialize(_settings, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch (Exception ex)
         {
-            _tray?.Notify("Ayar kaydedilemedi", ex.Message); // the new speed still applies until exit
+            _tray?.Notify("Ayar kaydedilemedi", ex.Message); // the change still applies until exit
         }
     }
 

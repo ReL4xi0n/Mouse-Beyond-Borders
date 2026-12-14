@@ -32,9 +32,11 @@ Plan 1 (walking skeleton, `docs/superpowers/plans/2026-12-11-walking-skeleton.md
    `adb pair <ip>:<pair-port> <code>` and `adb connect <ip>:<port>` (after `. scripts\env.ps1`).
 2. Build: `cd android; .\gradlew.bat :app:assembleDebug` and `dotnet build pc\MouseBeyondBorders.sln`.
 3. End-to-end check without hooks: `dotnet run --project pc\src\Mbb.Probe -- <ip>:<port>`.
-4. Tray app: put `"Device": "<ip>:<port>"` into `pc\src\Mbb.Tray\bin\Debug\net10.0-windows\appsettings.json`
-   and start `MouseBeyondBorders.exe` there. Push the cursor down through the middle third of the primary
-   monitor's bottom edge to move to the phone.
+4. Tray app: start `pc\src\Mbb.Tray\bin\Debug\net10.0-windows\MouseBeyondBorders.exe`. It finds the paired
+   phone over mDNS (if it is the only one; otherwise put `"Device": "<ip>:<port>"` into `appsettings.json`
+   next to it once). It saves the address and the phone's serial, finds the phone again when wireless
+   debugging comes back on a new port or network, and reconnects by itself after a drop. Push the cursor down
+   through the middle third of the primary monitor's bottom edge to move to the phone.
 
 ## License
 
