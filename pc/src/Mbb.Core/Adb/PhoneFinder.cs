@@ -30,11 +30,18 @@ public sealed class PhoneFinder(string adbPath, IProcessRunner runner)
         }
         catch (AdbException first)
         {
-            var (_, mdns) = await runner.RunAsync(adbPath, ["mdns", "services"], ct);
-            var found = Pick(ParseMdns(mdns), serial, lastAddress)
-                ?? throw new AdbException($"{first.Message} (telefon ağda da bulunamadı: kablosuz hata ayıklama açık mı?)");
-            address = found.Address;
-            await adb.ConnectAsync(address, ct);
+            if (await AttachedAsync(serial, ct) is { } attached)
+            {
+                address = attached; // adb already has it: nothing to connect
+            }
+            else
+            {
+                var (_, mdns) = await runner.RunAsync(adbPath, ["mdns", "services"], ct);
+                var found = Pick(ParseMdns(mdns), serial, lastAddress)
+                    ?? throw new AdbException($"{first.Message} (telefon ağda da bulunamadı: kablosuz hata ayıklama açık mı?)");
+                address = found.Address;
+                await adb.ConnectAsync(address, ct);
+            }
         }
 
         if (string.IsNullOrWhiteSpace(serial))
@@ -44,6 +51,35 @@ public sealed class PhoneFinder(string adbPath, IProcessRunner runner)
         }
         return new PhoneAddress(address, serial);
     }
+
+    /// <summary>
+    /// The known phone among those adb is already talking to: over a USB cable, or wireless after adb reconnected
+    /// it by itself (it does, even when mDNS is too patchy for us to see the phone). Matched by serial only, so
+    /// another phone this PC was paired with is never taken; with no serial yet, only if it is the only one.
+    /// </summary>
+    private async Task<string?> AttachedAsync(string? serial, CancellationToken ct)
+    {
+        var (_, listed) = await runner.RunAsync(adbPath, ["devices", "-l"], ct);
+        var ready = ParseDevices(listed);
+        if (string.IsNullOrWhiteSpace(serial)) return ready.Count == 1 ? ready[0] : null;
+
+        // An ip:port first: it is what the app saves and can reconnect to later.
+        foreach (var name in ready.Where(n => n.Contains(':') && !n.StartsWith("adb-", StringComparison.Ordinal)))
+        {
+            var (exit, said) = await runner.RunAsync(adbPath, ["-s", name, "shell", "getprop", "ro.serialno"], ct);
+            if (exit == 0 && said.Trim() == serial) return name;
+        }
+        return ready.FirstOrDefault(n => n == serial) // USB: adb names it by its serial
+            ?? ready.FirstOrDefault(n => n.StartsWith($"adb-{serial}-", StringComparison.Ordinal));
+    }
+
+    /// <summary>Reads `adb devices -l`: the names of devices that are ready (not offline or unauthorized).</summary>
+    public static IReadOnlyList<string> ParseDevices(string output) =>
+        output.Split((char[])['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.Split((char[])['\t', ' '], StringSplitOptions.RemoveEmptyEntries))
+            .Where(parts => parts.Length >= 2 && parts[1] == "device")
+            .Select(parts => parts[0])
+            .ToList();
 
     /// <summary>Reads `adb mdns services`: one "name  type  ip:port" line per service.</summary>
     public static IReadOnlyList<AdbService> ParseMdns(string output) =>

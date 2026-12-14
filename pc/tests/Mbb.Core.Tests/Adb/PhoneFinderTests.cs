@@ -135,6 +135,78 @@ public class PhoneFinderTests
         Assert.Null(PhoneFinder.Pick(services, serial: "R5CW31CFCHB", lastAddress: ""));
     }
 
+    private const string Attached = """
+        List of devices attached
+        10.5.201.186:34025     device product:a54xnstur model:SM_A546E device:a54x transport_id:32
+        adb-R5CW31CFCHB-XSdooC._adb-tls-connect._tcp device product:a54xnstur model:SM_A546E device:a54x transport_id:30
+
+        """;
+
+    [Fact]
+    public void ParseDevices_KeepsOnlyReadyOnes()
+    {
+        var listed = "List of devices attached\n10.5.201.186:5555      unauthorized transport_id:26\n10.5.201.186:36227     offline transport_id:22\nR5CW31CFCHB            device usb:1-1 product:a54xnstur\n";
+        Assert.Equal(["R5CW31CFCHB"], PhoneFinder.ParseDevices(listed));
+    }
+
+    [Fact]
+    public async Task Connect_TakesThePhoneAdbAlreadyHas_WhenMdnsIsSilent()
+    {
+        var runner = new ScriptedRunner(new()
+        {
+            ["connect 10.5.201.186:37573"] = "cannot connect to 10.5.201.186:37573: refused (10061)",
+            ["devices -l"] = Attached,
+            ["-s 10.5.201.186:34025 shell getprop ro.serialno"] = "R5CW31CFCHB\r\n",
+            ["mdns services"] = "List of discovered mdns services\n",
+        });
+
+        var found = await new PhoneFinder("adb", runner).ConnectAsync("10.5.201.186:37573", serial: "R5CW31CFCHB");
+
+        Assert.Equal(new PhoneAddress("10.5.201.186:34025", "R5CW31CFCHB"), found);
+        Assert.DoesNotContain("mdns services", runner.Calls);
+    }
+
+    [Fact]
+    public async Task Connect_NeverTakesAnotherPhoneAdbHas()
+    {
+        var runner = new ScriptedRunner(new()
+        {
+            ["connect 10.5.201.186:37573"] = "cannot connect to 10.5.201.186:37573",
+            ["devices -l"] = "List of devices attached\n10.5.201.77:40111     device product:x model:Other transport_id:3\nOTHERUSB0001    device usb:1-2\n",
+            ["-s 10.5.201.77:40111 shell getprop ro.serialno"] = "OTHERPHONE1\n",
+            ["mdns services"] = "List of discovered mdns services\n",
+        });
+
+        await Assert.ThrowsAsync<AdbException>(() =>
+            new PhoneFinder("adb", runner).ConnectAsync("10.5.201.186:37573", serial: "R5CW31CFCHB"));
+    }
+
+    [Fact]
+    public async Task Connect_UsesTheUsbCable_OfTheKnownPhone()
+    {
+        var runner = new ScriptedRunner(new()
+        {
+            ["connect 10.5.201.186:37573"] = "cannot connect to 10.5.201.186:37573",
+            ["devices -l"] = "List of devices attached\nR5CW31CFCHB            device usb:1-1 product:a54xnstur\n",
+        });
+
+        var found = await new PhoneFinder("adb", runner).ConnectAsync("10.5.201.186:37573", serial: "R5CW31CFCHB");
+
+        Assert.Equal(new PhoneAddress("R5CW31CFCHB", "R5CW31CFCHB"), found);
+    }
+
+    [Fact]
+    public async Task Connect_DoesNotGuess_BetweenSeveralPhonesAdbHas_WhenNothingIsKnown()
+    {
+        var runner = new ScriptedRunner(new()
+        {
+            ["devices -l"] = "List of devices attached\n10.5.201.77:40111     device\n10.5.201.186:34025     device\n",
+            ["mdns services"] = "List of discovered mdns services\n",
+        });
+
+        await Assert.ThrowsAsync<AdbException>(() => new PhoneFinder("adb", runner).ConnectAsync("", serial: null));
+    }
+
     [Fact]
     public async Task Connect_Throws_WhenThePhoneIsNowhere()
     {
