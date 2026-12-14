@@ -3,6 +3,7 @@ using System.IO;
 using System.Text.Json;
 using System.Windows;
 using Mbb.Core.Adb;
+using Mbb.Core.Clipboard;
 using Mbb.Core.Input;
 using Mbb.Core.Layout;
 using Mbb.Core.Link;
@@ -21,10 +22,11 @@ public partial class App : Application
     /// again when the port or network changes. Both are learnt and saved by the app.
     /// PointerSpeed: phone pixels per PC pixel (1 = the phone cursor moves like the PC's).
     /// Placement: where the phone sits around the monitors; the cursor crosses to it through that edge.
+    /// ClipboardSync: copy text on one side, paste it on the other.
     /// </summary>
     private sealed record Settings(
         string Device = "", string DeviceSerial = "", string AdbPath = "", string ApkPath = "", double PointerSpeed = 1.0,
-        PhonePlacement? Placement = null)
+        PhonePlacement? Placement = null, bool ClipboardSync = true)
     {
         public PhonePlacement PlacementOrDefault => Placement ?? PhonePlacement.Default;
     }
@@ -40,6 +42,8 @@ public partial class App : Application
     private PhoneLink? _link;
     private InputRouter? _router;
     private LowLevelHooks? _hooks;
+    private ClipboardWatcher? _clipboardWatcher;
+    private volatile ClipboardSync? _clipboard; // set while connected with clipboard sync on
     private readonly object _returnGate = new();
     private (int X, int Y)? _returnPoint; // where the PC cursor reappears after the phone's edge was hit
 
@@ -63,6 +67,15 @@ public partial class App : Application
         _settings = LoadSettings();
         Monitors = Mbb.Tray.Monitors.Current();
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+        try
+        {
+            _clipboardWatcher = new ClipboardWatcher();
+            _clipboardWatcher.Changed += () => _clipboard?.OnLocal(ClipboardWatcher.ReadText());
+        }
+        catch (Exception ex)
+        {
+            Trace.WriteLine($"clipboard watcher unavailable: {ex.Message}"); // everything else still works
+        }
         _tray = new TrayIcon(
             backToPc: () => _router?.ForcePc(),
             reconnect: () => _ = ConnectAsync(),
@@ -159,6 +172,7 @@ public partial class App : Application
             link.Send(PointerSpeed.FromMultiplier(_settings.PointerSpeed));
             // The phone returns control through the edge that faces the PC.
             link.Send(new SetPhoneEdge((byte)_settings.PlacementOrDefault.Side.Opposite()));
+            StartClipboard(link);
 
             StartRouting(link);
             _tray.SetStatus(LinkStatus.Connected, _settings.Device);
@@ -217,6 +231,11 @@ public partial class App : Application
     /// <summary>Raised on the link's receive thread.</summary>
     private void OnPhoneMessage(Message message)
     {
+        if (message is ClipboardChunk chunk)
+        {
+            _clipboard?.OnRemote(chunk);
+            return;
+        }
         if (message is not EdgeHit hit || _router is not { } router) return;
         var zone = router.Zone;
         if (hit.Edge != (byte)zone.Side.Opposite()) return; // an edge that does not face the PC
@@ -224,6 +243,24 @@ public partial class App : Application
         var point = zone.PointAt(hit.Along, inset: ReturnInset);
         lock (_returnGate) _returnPoint = point;
         router.ForcePc();
+    }
+
+    private void StartClipboard(IPhoneLink link)
+    {
+        _clipboard = _settings.ClipboardSync && _clipboardWatcher is not null
+            ? new ClipboardSync(link.Send, text => Dispatcher.BeginInvoke(() => ClipboardWatcher.WriteText(text)))
+            : null;
+    }
+
+    public bool ClipboardSyncEnabled => _settings.ClipboardSync;
+
+    /// <summary>Turns clipboard sharing on or off: saved, and applied at once if connected.</summary>
+    public void SetClipboardSync(bool on)
+    {
+        _settings = _settings with { ClipboardSync = on };
+        SaveSettings();
+        if (_link is { IsConnected: true } link) StartClipboard(link);
+        StateChanged?.Invoke();
     }
 
     /// <summary>Moves the phone to a new place around the monitors: saved, and used at once if connected.</summary>
@@ -251,6 +288,7 @@ public partial class App : Application
 
     private void TearDownLink()
     {
+        _clipboard = null;
         _hooks?.Dispose();
         _hooks = null;
         _router?.ForcePc();
@@ -268,6 +306,7 @@ public partial class App : Application
     {
         _exiting = true;
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        _clipboardWatcher?.Dispose();
         _retry?.Cancel();
         TearDownLink();
         _tray?.Dispose();
