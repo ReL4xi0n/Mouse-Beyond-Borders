@@ -207,7 +207,7 @@ public partial class App : Application
             case EdgeHit hit when hit.Edge == EdgeHit.Top:
                 // Map the phone's x onto the stretch of the monitor edge that leads to the phone.
                 var span = _zone.Right - _zone.Left;
-                _returnX = _zone.Left + (int)((long)hit.X * span / _phoneWidth);
+                _returnX = _zone.Left + (int)((long)hit.Along * span / 1000);
                 _router?.ForcePc();
                 break;
         }

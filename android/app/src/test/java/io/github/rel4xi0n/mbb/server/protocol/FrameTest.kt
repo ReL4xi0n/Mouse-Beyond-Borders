@@ -59,8 +59,27 @@ class FrameTest {
 
     @Test
     fun encodesAndDecodesEdgeHit() {
-        val frame = bytes(0x00, 0x06, 0x83, 0x00, 0x02, 0x1C, 0x00, 0x00)
-        assertArrayEquals(frame, FrameWriter.encode(EdgeHit(EdgeHit.TOP, 540, 0)))
-        assertEquals(EdgeHit(EdgeHit.TOP, 540, 0), FrameReader(ByteArrayInputStream(frame)).readNext())
+        roundTrip(EdgeHit(EdgeHit.TOP, 500), 0x00, 0x04, 0x83, 0x00, 0x01, 0xF4)
+    }
+
+    @Test
+    fun encodesAndDecodesSetPhoneEdge() {
+        roundTrip(SetPhoneEdge(EdgeHit.RIGHT), 0x00, 0x02, 0x0A, 0x03)
+    }
+
+    @Test
+    fun encodesAndDecodesEnterAt() {
+        roundTrip(EnterAt(EdgeHit.LEFT, 1000), 0x00, 0x04, 0x0B, 0x02, 0x03, 0xE8)
+    }
+
+    @Test
+    fun encodesAndDecodesClipboardChunk() {
+        roundTrip(ClipboardChunk(true, "ığ".toByteArray()), 0x00, 0x06, 0x09, 0x01, 0xC4, 0xB1, 0xC4, 0x9F)
+        roundTrip(ClipboardChunk(false, ByteArray(0)), 0x00, 0x02, 0x09, 0x00)
+    }
+
+    private fun roundTrip(message: Message, vararg frame: Int) {
+        assertArrayEquals(bytes(*frame), FrameWriter.encode(message))
+        assertEquals(message, FrameReader(ByteArrayInputStream(bytes(*frame))).readNext())
     }
 }

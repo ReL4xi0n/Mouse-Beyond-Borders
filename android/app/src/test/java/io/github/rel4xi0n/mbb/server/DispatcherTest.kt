@@ -155,7 +155,7 @@ class DispatcherTest {
     @Test
     fun moveUpAtTopEdgeReportsEdgeHit() {
         cursorAt = CursorPos(540.4f, 0f)
-        assertEquals(EdgeHit(EdgeHit.TOP, 540, 0), dispatcher.handle(MouseMove(0, -5)))
+        assertEquals(EdgeHit(EdgeHit.TOP, 501), dispatcher.handle(MouseMove(0, -5))) // 540.4 / 1079
     }
 
     @Test
@@ -183,6 +183,6 @@ class DispatcherTest {
 
         Server.serveOnce(ByteArrayInputStream(FrameWriter.encode(MouseMove(0, -5))), out, dispatcher)
 
-        assertEquals(EdgeHit(EdgeHit.TOP, 100, 0), FrameReader(ByteArrayInputStream(out.toByteArray())).readNext())
+        assertEquals(EdgeHit(EdgeHit.TOP, 93), FrameReader(ByteArrayInputStream(out.toByteArray())).readNext())
     }
 }

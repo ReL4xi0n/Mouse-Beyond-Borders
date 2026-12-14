@@ -37,7 +37,11 @@ public class FrameTests
         new Ping(0xFFFF_FFFE),
         new Pong(7),
         new ScreenInfo(1080, 2340, 3),
-        new EdgeHit(EdgeHit.Top, 540, 0),
+        new EdgeHit(EdgeHit.Right, 1000),
+        new SetPhoneEdge(EdgeHit.Left),
+        new EnterAt(EdgeHit.Bottom, 250),
+        new ClipboardChunk(true, "Merhaba dünya"u8.ToArray()),
+        new ClipboardChunk(false, []),
         new PointerSpeed(1500),
     };
 
@@ -91,9 +95,34 @@ public class FrameTests
     [Fact]
     public void Encode_EdgeHit()
     {
+        Assert.Equal(new byte[] { 0x00, 0x04, 0x83, 0x00, 0x01, 0xF4 }, FrameWriter.Encode(new EdgeHit(EdgeHit.Top, 500)));
+    }
+
+    [Fact]
+    public void Encode_SetPhoneEdge()
+    {
+        Assert.Equal(new byte[] { 0x00, 0x02, 0x0A, 0x03 }, FrameWriter.Encode(new SetPhoneEdge(EdgeHit.Right)));
+    }
+
+    [Fact]
+    public void Encode_EnterAt()
+    {
+        Assert.Equal(new byte[] { 0x00, 0x04, 0x0B, 0x02, 0x03, 0xE8 }, FrameWriter.Encode(new EnterAt(EdgeHit.Left, 1000)));
+    }
+
+    [Fact]
+    public void Encode_ClipboardChunk()
+    {
         Assert.Equal(
-            new byte[] { 0x00, 0x06, 0x83, 0x00, 0x02, 0x1C, 0x00, 0x00 },
-            FrameWriter.Encode(new EdgeHit(EdgeHit.Top, 540, 0)));
+            new byte[] { 0x00, 0x06, 0x09, 0x01, 0xC4, 0xB1, 0xC4, 0x9F },
+            FrameWriter.Encode(new ClipboardChunk(true, "ığ"u8.ToArray())));
+    }
+
+    [Fact]
+    public void ClipboardChunk_EqualsByContent()
+    {
+        Assert.Equal(new ClipboardChunk(false, [1, 2]), new ClipboardChunk(false, [1, 2]));
+        Assert.NotEqual(new ClipboardChunk(false, [1, 2]), new ClipboardChunk(true, [1, 2]));
     }
 
     [Fact]

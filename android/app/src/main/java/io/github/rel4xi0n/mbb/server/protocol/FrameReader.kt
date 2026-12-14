@@ -57,11 +57,13 @@ class FrameReader(input: InputStream) {
                     p.short.toInt() and 0xFFFF,
                     p.get().toInt() and 0xFF,
                 )
-                MessageType.EDGE_HIT -> EdgeHit(
-                    p.get().toInt() and 0xFF,
-                    p.short.toInt() and 0xFFFF,
-                    p.short.toInt() and 0xFFFF,
-                )
+                MessageType.EDGE_HIT -> EdgeHit(p.get().toInt() and 0xFF, p.short.toInt() and 0xFFFF)
+                MessageType.SET_PHONE_EDGE -> SetPhoneEdge(p.get().toInt() and 0xFF)
+                MessageType.ENTER_AT -> EnterAt(p.get().toInt() and 0xFF, p.short.toInt() and 0xFFFF)
+                MessageType.CLIPBOARD_CHUNK -> {
+                    val last = (p.get().toInt() and 1) != 0
+                    ClipboardChunk(last, ByteArray(p.remaining()).also { p.get(it) })
+                }
                 else -> null
             }
         } catch (_: java.nio.BufferUnderflowException) {

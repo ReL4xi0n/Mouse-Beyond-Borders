@@ -12,6 +12,7 @@ import io.github.rel4xi0n.mbb.server.protocol.MouseWheel
 import io.github.rel4xi0n.mbb.server.protocol.PointerSpeed
 import io.github.rel4xi0n.mbb.server.protocol.ReleaseAll
 import io.github.rel4xi0n.mbb.server.protocol.Wake
+import kotlin.math.roundToInt
 
 /**
  * Turns PC messages into HID reports on the virtual mouse and keyboard.
@@ -32,7 +33,10 @@ class Dispatcher(
             is MouseMove -> {
                 // Position read before this move lands: "already on the edge and still pushing out".
                 val at = if (m.dy < 0) cursor.position() else null
-                if (at != null && at.y <= 0.5f) return EdgeHit(EdgeHit.TOP, at.x.toInt(), 0)
+                if (at != null && at.y <= 0.5f) {
+                    val along = (at.x / (PROVISIONAL_WIDTH - 1) * 1000).roundToInt().coerceIn(0, 1000)
+                    return EdgeHit(EdgeHit.TOP, along)
+                }
                 val (cx, cy) = scaler.scale(m.dx.toInt(), m.dy.toInt())
                 if (cx != 0 || cy != 0) mouseReports.move(cx, cy).forEach(mouse::send)
             }
@@ -54,6 +58,8 @@ class Dispatcher(
     }
 
     private companion object {
+        /** Until the live display size arrives (plan task 2). */
+        const val PROVISIONAL_WIDTH = 1080f
         const val MIN_SPEED = 0.1
         const val MAX_SPEED = 10.0
     }

@@ -12,6 +12,9 @@ object MessageType {
     const val WAKE = 0x06
     const val PING = 0x07
     const val POINTER_SPEED = 0x08
+    const val CLIPBOARD_CHUNK = 0x09 // both directions
+    const val SET_PHONE_EDGE = 0x0A
+    const val ENTER_AT = 0x0B
     const val PONG = 0x81
     const val SCREEN_INFO = 0x82
     const val EDGE_HIT = 0x83
@@ -58,8 +61,30 @@ data class PointerSpeed(val permille: Int) : Message
 /** rotation 0..3 as Surface.ROTATION_*. */
 data class ScreenInfo(val width: Int, val height: Int, val rotation: Int) : Message
 
-/** The cursor was pushed against a screen edge (x, y in phone pixels): the PC takes control back. */
-data class EdgeHit(val edge: Int, val x: Int, val y: Int) : Message {
+/** Put the phone cursor on [edge] at [along] permille (as in [EdgeHit]). */
+data class EnterAt(val edge: Int, val along: Int) : Message
+
+/** The phone edge that faces the monitor: pushing out through it returns to the PC. */
+data class SetPhoneEdge(val edge: Int) : Message
+
+/** A piece of UTF-8 clipboard text, either direction; [last] completes the text. */
+class ClipboardChunk(val last: Boolean, val data: ByteArray) : Message {
+    override fun equals(other: Any?) = other is ClipboardChunk && other.last == last && other.data.contentEquals(data)
+
+    override fun hashCode() = 31 * last.hashCode() + data.contentHashCode()
+
+    override fun toString() = "ClipboardChunk(last=$last, ${data.size} bytes)"
+
+    companion object {
+        const val MAX_DATA = 60_000
+    }
+}
+
+/**
+ * The cursor was pushed out through the watched edge: the PC takes control back.
+ * [along] is the permille position along that edge, left to right or top to bottom.
+ */
+data class EdgeHit(val edge: Int, val along: Int) : Message {
     companion object {
         const val TOP = 0
         const val BOTTOM = 1

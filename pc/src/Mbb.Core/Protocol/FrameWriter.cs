@@ -48,8 +48,18 @@ public static class FrameWriter
                 break;
             case EdgeHit e:
                 p[0] = e.Edge;
-                BinaryPrimitives.WriteUInt16BigEndian(p[1..], e.X);
-                BinaryPrimitives.WriteUInt16BigEndian(p[3..], e.Y);
+                BinaryPrimitives.WriteUInt16BigEndian(p[1..], e.Along);
+                break;
+            case SetPhoneEdge s:
+                p[0] = s.Edge;
+                break;
+            case EnterAt a:
+                p[0] = a.Edge;
+                BinaryPrimitives.WriteUInt16BigEndian(p[1..], a.Along);
+                break;
+            case ClipboardChunk c:
+                p[0] = c.Last ? (byte)1 : (byte)0;
+                c.Data.CopyTo(p[1..]);
                 break;
         }
         return frame;
@@ -67,7 +77,11 @@ public static class FrameWriter
         Pong => (MessageType.Pong, 4),
         PointerSpeed => (MessageType.PointerSpeed, 2),
         ScreenInfo => (MessageType.ScreenInfo, 5),
-        EdgeHit => (MessageType.EdgeHit, 5),
+        EdgeHit => (MessageType.EdgeHit, 3),
+        SetPhoneEdge => (MessageType.SetPhoneEdge, 1),
+        EnterAt => (MessageType.EnterAt, 3),
+        ClipboardChunk c when c.Data.Length <= ClipboardChunk.MaxData => (MessageType.ClipboardChunk, 1 + c.Data.Length),
+        ClipboardChunk => throw new ArgumentException($"Clipboard chunk over {ClipboardChunk.MaxData} bytes.", nameof(message)),
         _ => throw new ArgumentException($"Unknown message {message.GetType().Name}", nameof(message)),
     };
 }

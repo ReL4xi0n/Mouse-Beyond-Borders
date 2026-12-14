@@ -15,7 +15,13 @@ object FrameWriter {
             is Pong -> MessageType.PONG to 4
             is PointerSpeed -> MessageType.POINTER_SPEED to 2
             is ScreenInfo -> MessageType.SCREEN_INFO to 5
-            is EdgeHit -> MessageType.EDGE_HIT to 5
+            is EdgeHit -> MessageType.EDGE_HIT to 3
+            is SetPhoneEdge -> MessageType.SET_PHONE_EDGE to 1
+            is EnterAt -> MessageType.ENTER_AT to 3
+            is ClipboardChunk -> {
+                require(m.data.size <= ClipboardChunk.MAX_DATA) { "clipboard chunk over ${ClipboardChunk.MAX_DATA} bytes" }
+                MessageType.CLIPBOARD_CHUNK to 1 + m.data.size
+            }
         }
         val b = ByteBuffer.allocate(3 + payload)
         b.putShort((1 + payload).toShort())
@@ -32,7 +38,10 @@ object FrameWriter {
             is Pong -> b.putInt(m.seq.toInt())
             is PointerSpeed -> b.putShort(m.permille.toShort())
             is ScreenInfo -> b.putShort(m.width.toShort()).putShort(m.height.toShort()).put(m.rotation.toByte())
-            is EdgeHit -> b.put(m.edge.toByte()).putShort(m.x.toShort()).putShort(m.y.toShort())
+            is EdgeHit -> b.put(m.edge.toByte()).putShort(m.along.toShort())
+            is SetPhoneEdge -> b.put(m.edge.toByte())
+            is EnterAt -> b.put(m.edge.toByte()).putShort(m.along.toShort())
+            is ClipboardChunk -> b.put(if (m.last) 1 else 0).put(m.data)
             ReleaseAll, Wake -> Unit
         }
         return b.array()

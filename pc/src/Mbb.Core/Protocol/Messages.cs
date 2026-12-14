@@ -1,6 +1,6 @@
 namespace Mbb.Core.Protocol;
 
-/// <summary>Wire message type codes. 0x0_ = PC to phone, 0x8_ = phone to PC.</summary>
+/// <summary>Wire message type codes. 0x0_ = PC to phone, 0x8_ = phone to PC; 0x09 travels both ways.</summary>
 public enum MessageType : byte
 {
     MouseMove = 0x01,
@@ -11,6 +11,9 @@ public enum MessageType : byte
     Wake = 0x06,
     Ping = 0x07,
     PointerSpeed = 0x08,
+    ClipboardChunk = 0x09,
+    SetPhoneEdge = 0x0A,
+    EnterAt = 0x0B,
     Pong = 0x81,
     ScreenInfo = 0x82,
     EdgeHit = 0x83,
@@ -55,8 +58,31 @@ public sealed record PointerSpeed(ushort Permille) : Message
 /// <summary>Rotation 0..3 in quarter turns, as Android's Surface.ROTATION_*.</summary>
 public sealed record ScreenInfo(ushort Width, ushort Height, byte Rotation) : Message;
 
-/// <summary>The phone's cursor was pushed against one of its screen edges: hand control back to the PC.</summary>
-public sealed record EdgeHit(byte Edge, ushort X, ushort Y) : Message
+/// <summary>
+/// The phone's cursor was pushed out through its watched edge: hand control back to the PC.
+/// <paramref name="Along"/> is the permille position along that edge, left to right or top to bottom.
+/// </summary>
+public sealed record EdgeHit(byte Edge, ushort Along) : Message
 {
     public const byte Top = 0, Bottom = 1, Left = 2, Right = 3;
+}
+
+/// <summary>The phone edge that faces the monitor: pushing out through it returns to the PC.</summary>
+public sealed record SetPhoneEdge(byte Edge) : Message;
+
+/// <summary>Put the phone cursor on <paramref name="Edge"/> at <paramref name="Along"/> permille (as in <see cref="EdgeHit"/>).</summary>
+public sealed record EnterAt(byte Edge, ushort Along) : Message;
+
+/// <summary>
+/// A piece of clipboard text (UTF-8), sent in either direction. A text longer than <see cref="MaxData"/> bytes
+/// arrives as several chunks; the one with <paramref name="Last"/> set completes it.
+/// </summary>
+public sealed record ClipboardChunk(bool Last, byte[] Data) : Message
+{
+    public const int MaxData = 60_000;
+
+    public bool Equals(ClipboardChunk? other) =>
+        other is not null && other.Last == Last && other.Data.AsSpan().SequenceEqual(Data);
+
+    public override int GetHashCode() => HashCode.Combine(Last, Data.Length);
 }
