@@ -28,6 +28,7 @@ public partial class App : Application
         string Device = "", string DeviceSerial = "", string AdbPath = "", string ApkPath = "", double PointerSpeed = 1.0,
         PhonePlacement? Placement = null, bool ClipboardSync = true)
     {
+        [System.Text.Json.Serialization.JsonIgnore]
         public PhonePlacement PlacementOrDefault => Placement ?? PhonePlacement.Default;
     }
 
@@ -54,6 +55,28 @@ public partial class App : Application
     public event Action? StateChanged;
 
     public PhonePlacement Placement => _settings.PlacementOrDefault;
+    internal LinkStatus Status { get; private set; } = LinkStatus.Connecting;
+    /// <summary>Why the last connection attempt failed, when it did.</summary>
+    public string? StatusDetail { get; private set; }
+    /// <summary>The connected phone; kept after a disconnect so the window still says which phone it was.</summary>
+    public PhoneInfo? Phone { get; private set; }
+    public string Address => _settings.Device;
+    public double CursorSpeed => _settings.PointerSpeed;
+    public bool IsExiting => _exiting;
+
+    private MainWindow? _window;
+
+    public void ShowWindow() => (_window ??= new MainWindow(this)).Present();
+
+    public void Reconnect() => _ = ConnectAsync();
+
+    private void SetStatus(LinkStatus status, string? detail = null)
+    {
+        Status = status;
+        StatusDetail = detail;
+        _tray?.SetStatus(status, detail);
+        StateChanged?.Invoke();
+    }
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -77,14 +100,16 @@ public partial class App : Application
             Trace.WriteLine($"clipboard watcher unavailable: {ex.Message}"); // everything else still works
         }
         _tray = new TrayIcon(
+            open: ShowWindow,
             backToPc: () => _router?.ForcePc(),
             reconnect: () => _ = ConnectAsync(),
-            exit: Shutdown,
+            exit: () => { _exiting = true; Shutdown(); },
             pointerSpeed: _settings.PointerSpeed,
             setPointerSpeed: SetPointerSpeed);
 
         // With no saved address the phone is still found if it is the only one advertising wireless debugging.
         _ = ConnectAsync();
+        if (string.IsNullOrWhiteSpace(_settings.Device)) ShowWindow(); // first run: show what the app is
     }
 
     /// <summary>Connect now (start-up, or the menu); on failure keep retrying in the background.</summary>
@@ -124,8 +149,8 @@ public partial class App : Application
     private void OnLinkLost(PhoneLink link)
     {
         if (_link != link || _exiting) return; // an old link, or one we closed ourselves
-        _tray!.SetStatus(LinkStatus.Disconnected, "yeniden bağlanılıyor…");
-        _tray.Notify("Telefon bağlantısı koptu", "Kontrol PC'ye döndü. Telefon yeniden bulununca kendiliğinden bağlanılacak.");
+        SetStatus(LinkStatus.Disconnected, "Bağlantı koptu; telefon bulununca yeniden bağlanılacak.");
+        _tray!.Notify("Telefon bağlantısı koptu", "Kontrol PC'ye döndü. Telefon yeniden bulununca kendiliğinden bağlanılacak.");
         ScheduleReconnect();
     }
 
@@ -134,7 +159,7 @@ public partial class App : Application
         if (_connecting || _exiting) return false;
         _connecting = true;
         TearDownLink();
-        _tray!.SetStatus(LinkStatus.Connecting);
+        SetStatus(LinkStatus.Connecting);
         try
         {
             var adbPath = AdbLocator.Find(_settings.AdbPath);
@@ -175,15 +200,20 @@ public partial class App : Application
             StartClipboard(link);
 
             StartRouting(link);
-            _tray.SetStatus(LinkStatus.Connected, _settings.Device);
+            try { Phone = await PhoneInfo.ReadAsync(adb, phone.Address); }
+            catch (Exception ex) { Trace.WriteLine($"phone info: {ex.Message}"); } // only the window's labels miss it
+            SetStatus(LinkStatus.Connected, _settings.Device);
             return true;
         }
         catch (Exception ex)
         {
             TearDownLink();
-            _tray.SetStatus(LinkStatus.Disconnected, ex.Message);
+            var reason = ex is System.ComponentModel.Win32Exception
+                ? $"adb çalıştırılamadı: {AdbLocator.Find(_settings.AdbPath)}. Android SDK platform-tools kurulu mu, appsettings.json'daki AdbPath doğru mu?"
+                : ex.Message;
+            SetStatus(LinkStatus.Disconnected, reason);
             if (notifyOnFailure)
-                _tray.Notify("Bağlanılamadı", $"{ex.Message}\nBirkaç saniyede bir yeniden denenecek.");
+                _tray!.Notify("Bağlanılamadı", $"{reason}\nBirkaç saniyede bir yeniden denenecek.");
             return false;
         }
         finally
@@ -313,11 +343,13 @@ public partial class App : Application
         base.OnExit(e);
     }
 
-    private void SetPointerSpeed(double speed)
+    public void SetPointerSpeed(double speed)
     {
         _settings = _settings with { PointerSpeed = speed };
         if (_link is { IsConnected: true } link) link.Send(PointerSpeed.FromMultiplier(speed));
         SaveSettings();
+        _tray?.ShowSpeed(speed);
+        StateChanged?.Invoke();
     }
 
     private void SaveSettings()

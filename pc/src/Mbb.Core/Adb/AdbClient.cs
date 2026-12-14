@@ -36,6 +36,10 @@ public sealed class AdbClient(string adbPath, IProcessRunner runner, string? ser
     public Task StopServerAsync(CancellationToken ct = default) =>
         runner.RunAsync(adbPath, WithSerial(["shell", $"pkill -f {ServerClass}"]), ct);
 
+    /// <summary>Runs <paramref name="command"/> in the phone's shell and returns what it printed.</summary>
+    public Task<string> ShellAsync(string command, CancellationToken ct = default) =>
+        RunCheckedAsync(["shell", command], ct);
+
     public Task ForwardAsync(int localPort, string abstractName, CancellationToken ct = default) =>
         RunCheckedAsync(["forward", $"tcp:{localPort}", $"localabstract:{abstractName}"], ct);
 

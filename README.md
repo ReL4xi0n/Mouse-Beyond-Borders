@@ -22,6 +22,13 @@ Plan 1 (walking skeleton, `docs/superpowers/plans/2026-12-11-walking-skeleton.md
 - Pointer speed matches the PC: one PC pixel moves the phone cursor one phone pixel (tray menu: 0.5×–3×). While
   connected the phone's own mouse acceleration is off; its settings come back on disconnect
   (`docs/spikes/2026-12-14-pointer-speed.md`).
+- Plan 2 (`docs/superpowers/plans/2026-12-14-window-placement-clipboard.md`):
+  - A main window (tray icon: double-click or "Aç") shows the connected phone and its status, draws the real
+    monitors, and lets you drag the phone to any free monitor side; the cursor crosses there and comes back
+    from the phone's facing edge at the matching point.
+  - Two-way clipboard for text (up to 1 MiB), on by default, switchable in the window
+    (`docs/spikes/2026-12-14-clipboard.md`).
+  - Still to do: hands-on check with the phone, final review.
 - Open issue: on the office Wi-Fi, wireless debugging keeps switching itself off (see `docs/spikes/2026-12-11-network.md`).
 - Still to do in Plan 1: hands-on check of the tray app, final review.
 - Spike results: `docs/spikes/`. Throwaway spike code: branch `spike/pointer`.
@@ -35,8 +42,9 @@ Plan 1 (walking skeleton, `docs/superpowers/plans/2026-12-11-walking-skeleton.md
 4. Tray app: start `pc\src\Mbb.Tray\bin\Debug\net10.0-windows\MouseBeyondBorders.exe`. It finds the paired
    phone over mDNS (if it is the only one; otherwise put `"Device": "<ip>:<port>"` into `appsettings.json`
    next to it once). It saves the address and the phone's serial, finds the phone again when wireless
-   debugging comes back on a new port or network, and reconnects by itself after a drop. Push the cursor down
-   through the middle third of the primary monitor's bottom edge to move to the phone.
+   debugging comes back on a new port or network, and reconnects by itself after a drop. The window opens on
+   first run (later: double-click the tray icon). By default the phone sits below the primary monitor: push the
+   cursor down through the middle third of its bottom edge. Drag the phone in the window to move it.
 
 ## License
 

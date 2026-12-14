@@ -11,6 +11,8 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>MouseBeyondBorders</AssemblyName>
     <RootNamespace>Mbb.Tray</RootNamespace>
+    <!-- WPF0001: ThemeMode (the Fluent theme) is still marked experimental. -->
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

@@ -1,0 +1,56 @@
+using System.Diagnostics;
+using Mbb.Core.Adb;
+
+namespace Mbb.Core.Tests.Adb;
+
+public class PhoneInfoTests
+{
+    [Fact]
+    public void Parse_ReadsAllFields()
+    {
+        var info = PhoneInfo.Parse("Galaxy A54 5G\r\nsamsung\r\nSM-A546E\r\n16\r\nR5CW31CFCHB\r\n", "10.5.201.186:34323");
+        Assert.Equal(new PhoneInfo("Galaxy A54 5G", "samsung", "SM-A546E", "16", "R5CW31CFCHB", "10.5.201.186:34323"), info);
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("")]
+    public void Parse_NameFallsBackToModel(string deviceName)
+    {
+        var info = PhoneInfo.Parse($"{deviceName}\nsamsung\nSM-A546E\n16\nR5CW31CFCHB\n", "a:1");
+        Assert.Equal("samsung SM-A546E", info.Name);
+    }
+
+    [Fact]
+    public void Parse_MissingLinesAreEmpty()
+    {
+        var info = PhoneInfo.Parse("Pixel\n", "a:1");
+        Assert.Equal(new PhoneInfo("Pixel", "", "", "", "", "a:1"), info);
+    }
+
+    [Fact]
+    public async Task ReadAsync_UsesOneShellCall()
+    {
+        var runner = new OneAnswer("Galaxy A54 5G\nsamsung\nSM-A546E\n16\nR5CW31CFCHB\n");
+        var info = await PhoneInfo.ReadAsync(new AdbClient("adb", runner, "10.0.0.5:4444"), "10.0.0.5:4444");
+
+        Assert.Equal("Galaxy A54 5G", info.Name);
+        var call = Assert.Single(runner.Calls);
+        Assert.Equal(["-s", "10.0.0.5:4444", "shell"], call.Take(3));
+        Assert.Contains("settings get global device_name", call[3]);
+        Assert.Contains("getprop ro.serialno", call[3]);
+    }
+
+    private sealed class OneAnswer(string output) : IProcessRunner
+    {
+        public List<IReadOnlyList<string>> Calls { get; } = [];
+
+        public Task<(int Exit, string Out)> RunAsync(string exe, IReadOnlyList<string> args, CancellationToken ct = default)
+        {
+            Calls.Add(args);
+            return Task.FromResult((0, output));
+        }
+
+        public Process Start(string exe, IReadOnlyList<string> args) => throw new NotSupportedException();
+    }
+}
