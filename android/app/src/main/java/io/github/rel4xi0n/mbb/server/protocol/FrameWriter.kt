@@ -13,6 +13,7 @@ object FrameWriter {
             Wake -> MessageType.WAKE to 0
             is Ping -> MessageType.PING to 4
             is Pong -> MessageType.PONG to 4
+            is PointerSpeed -> MessageType.POINTER_SPEED to 2
             is ScreenInfo -> MessageType.SCREEN_INFO to 5
             is EdgeHit -> MessageType.EDGE_HIT to 5
         }
@@ -29,6 +30,7 @@ object FrameWriter {
             }
             is Ping -> b.putInt(m.seq.toInt())
             is Pong -> b.putInt(m.seq.toInt())
+            is PointerSpeed -> b.putShort(m.permille.toShort())
             is ScreenInfo -> b.putShort(m.width.toShort()).putShort(m.height.toShort()).put(m.rotation.toByte())
             is EdgeHit -> b.put(m.edge.toByte()).putShort(m.x.toShort()).putShort(m.y.toShort())
             ReleaseAll, Wake -> Unit

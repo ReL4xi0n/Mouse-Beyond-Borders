@@ -38,7 +38,25 @@ public class FrameTests
         new Pong(7),
         new ScreenInfo(1080, 2340, 3),
         new EdgeHit(EdgeHit.Top, 540, 0),
+        new PointerSpeed(1500),
     };
+
+    [Fact]
+    public void Encode_PointerSpeed()
+    {
+        Assert.Equal(new byte[] { 0x00, 0x03, 0x08, 0x05, 0xDC }, FrameWriter.Encode(new PointerSpeed(1500)));
+    }
+
+    [Theory]
+    [InlineData(1.0, 1000)]
+    [InlineData(0.75, 750)]
+    [InlineData(0.0, 100)]    // never stops the cursor
+    [InlineData(99.0, 10000)] // never makes it uncontrollable
+    [InlineData(double.NaN, 1000)]
+    public void PointerSpeed_FromMultiplier(double multiplier, int permille)
+    {
+        Assert.Equal(new PointerSpeed((ushort)permille), PointerSpeed.FromMultiplier(multiplier));
+    }
 
     [Theory]
     [MemberData(nameof(AllMessages))]

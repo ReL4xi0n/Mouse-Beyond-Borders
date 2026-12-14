@@ -9,6 +9,7 @@ import io.github.rel4xi0n.mbb.server.protocol.Message
 import io.github.rel4xi0n.mbb.server.protocol.MouseButtons
 import io.github.rel4xi0n.mbb.server.protocol.MouseMove
 import io.github.rel4xi0n.mbb.server.protocol.MouseWheel
+import io.github.rel4xi0n.mbb.server.protocol.PointerSpeed
 import io.github.rel4xi0n.mbb.server.protocol.ReleaseAll
 import io.github.rel4xi0n.mbb.server.protocol.Wake
 
@@ -21,6 +22,7 @@ class Dispatcher(
     private val mouse: HidSink,
     private val keyboard: HidSink,
     private val cursor: CursorLocator = CursorLocator { null },
+    private val scaler: PointerScaler = PointerScaler(),
     private val wake: () -> Unit,
 ) {
     private val mouseReports = MouseReports()
@@ -31,8 +33,10 @@ class Dispatcher(
                 // Position read before this move lands: "already on the edge and still pushing out".
                 val at = if (m.dy < 0) cursor.position() else null
                 if (at != null && at.y <= 0.5f) return EdgeHit(EdgeHit.TOP, at.x.toInt(), 0)
-                mouseReports.move(m.dx.toInt(), m.dy.toInt()).forEach(mouse::send)
+                val (cx, cy) = scaler.scale(m.dx.toInt(), m.dy.toInt())
+                if (cx != 0 || cy != 0) mouseReports.move(cx, cy).forEach(mouse::send)
             }
+            is PointerSpeed -> scaler.speed = (m.permille / 1000.0).coerceIn(MIN_SPEED, MAX_SPEED)
             is MouseButtons -> mouse.send(mouseReports.buttons(m.mask))
             is MouseWheel -> mouseReports.wheel(m.vertical, m.horizontal).forEach(mouse::send)
             is KeyboardReport -> keyboard.send(keyboardReport(m.modifiers, m.usages))
@@ -47,5 +51,10 @@ class Dispatcher(
     fun releaseAll() {
         mouse.send(mouseReports.buttons(0))
         keyboard.send(keyboardReport(0, IntArray(6)))
+    }
+
+    private companion object {
+        const val MIN_SPEED = 0.1
+        const val MAX_SPEED = 10.0
     }
 }

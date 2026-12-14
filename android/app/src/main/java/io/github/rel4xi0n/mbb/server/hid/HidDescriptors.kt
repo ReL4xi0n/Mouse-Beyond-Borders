@@ -4,7 +4,11 @@ package io.github.rel4xi0n.mbb.server.hid
 object HidDescriptors {
     private fun bytes(vararg v: Int) = ByteArray(v.size) { v[it].toByte() }
 
-    /** 5-byte input report: [buttons(5 bits + 3 pad), x, y, wheel, AC pan], all relative, -127..127. */
+    /**
+     * 7-byte input report: [buttons(5 bits + 3 pad), x(16), y(16), wheel(8), AC pan(8)], all relative.
+     * x and y are 16-bit (-32767..32767, little-endian) so even a large move is one report: a burst of
+     * 8-bit reports can overflow the kernel's evdev buffer, which then drops movement.
+     */
     val MOUSE: ByteArray = bytes(
         0x05, 0x01,       // Usage Page (Generic Desktop)
         0x09, 0x02,       // Usage (Mouse)
@@ -25,11 +29,16 @@ object HidDescriptors {
         0x05, 0x01,       //     Usage Page (Generic Desktop)
         0x09, 0x30,       //     Usage (X)
         0x09, 0x31,       //     Usage (Y)
+        0x16, 0x01, 0x80, //     Logical Minimum (-32767)
+        0x26, 0xFF, 0x7F, //     Logical Maximum (32767)
+        0x75, 0x10,       //     Report Size (16)
+        0x95, 0x02,       //     Report Count (2)
+        0x81, 0x06,       //     Input (Data, Var, Rel)
         0x09, 0x38,       //     Usage (Wheel)
         0x15, 0x81,       //     Logical Minimum (-127)
         0x25, 0x7F,       //     Logical Maximum (127)
         0x75, 0x08,       //     Report Size (8)
-        0x95, 0x03,       //     Report Count (3)
+        0x95, 0x01,       //     Report Count (1)
         0x81, 0x06,       //     Input (Data, Var, Rel)
         0x05, 0x0C,       //     Usage Page (Consumer)
         0x0A, 0x38, 0x02, //     Usage (AC Pan)

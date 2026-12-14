@@ -16,6 +16,13 @@ class FrameTest {
     }
 
     @Test
+    fun encodesAndDecodesPointerSpeed() {
+        val frame = bytes(0x00, 0x03, 0x08, 0x05, 0xDC)
+        assertArrayEquals(frame, FrameWriter.encode(PointerSpeed(1500)))
+        assertEquals(PointerSpeed(1500), FrameReader(ByteArrayInputStream(frame)).readNext())
+    }
+
+    @Test
     fun decodesKeyboard() {
         val msg = reader(0x00, 0x08, 0x04, 0x02, 0x04, 0, 0, 0, 0, 0).readNext() as KeyboardReport
         assertEquals(0x02, msg.modifiers)

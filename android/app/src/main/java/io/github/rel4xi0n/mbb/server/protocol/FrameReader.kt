@@ -9,6 +9,13 @@ import java.nio.ByteBuffer
 class FrameReader(input: InputStream) {
     private val input = DataInputStream(input)
 
+    /** True when more bytes can be read without blocking: another frame has already arrived. */
+    fun hasBuffered(): Boolean = try {
+        input.available() > 0
+    } catch (_: java.io.IOException) {
+        false
+    }
+
     /** Next known message, or null at end of stream. */
     fun readNext(): Message? {
         while (true) {
@@ -43,7 +50,8 @@ class FrameReader(input: InputStream) {
                 MessageType.RELEASE_ALL -> ReleaseAll
                 MessageType.WAKE -> Wake
                 MessageType.PING -> Ping(p.int.toLong() and 0xFFFF_FFFFL)
-                MessageType.PONG -> Pong(p.int.toLong() and 0xFFFF_FFFFL)
+                MessageType.POINTER_SPEED -> PointerSpeed(p.short.toInt() and 0xFFFF)
+                MessageType.PONG ->Pong(p.int.toLong() and 0xFFFF_FFFFL)
                 MessageType.SCREEN_INFO -> ScreenInfo(
                     p.short.toInt() and 0xFFFF,
                     p.short.toInt() and 0xFFFF,

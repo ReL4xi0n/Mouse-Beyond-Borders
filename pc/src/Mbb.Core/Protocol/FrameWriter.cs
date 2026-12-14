@@ -38,6 +38,9 @@ public static class FrameWriter
             case Pong pong:
                 BinaryPrimitives.WriteUInt32BigEndian(p, pong.Seq);
                 break;
+            case PointerSpeed speed:
+                BinaryPrimitives.WriteUInt16BigEndian(p, speed.Permille);
+                break;
             case ScreenInfo s:
                 BinaryPrimitives.WriteUInt16BigEndian(p, s.Width);
                 BinaryPrimitives.WriteUInt16BigEndian(p[2..], s.Height);
@@ -62,6 +65,7 @@ public static class FrameWriter
         Wake => (MessageType.Wake, 0),
         Ping => (MessageType.Ping, 4),
         Pong => (MessageType.Pong, 4),
+        PointerSpeed => (MessageType.PointerSpeed, 2),
         ScreenInfo => (MessageType.ScreenInfo, 5),
         EdgeHit => (MessageType.EdgeHit, 5),
         _ => throw new ArgumentException($"Unknown message {message.GetType().Name}", nameof(message)),

@@ -1,8 +1,8 @@
 package io.github.rel4xi0n.mbb.server.hid
 
 /**
- * Builds input reports for [HidDescriptors.MOUSE]. Every report carries the current button state,
- * and deltas beyond one report's -127..127 range are split across several reports with no loss.
+ * Builds input reports for [HidDescriptors.MOUSE]. Every report carries the current button state;
+ * deltas beyond one report's range (x/y 16-bit, wheel 8-bit) are split across reports with no loss.
  */
 class MouseReports {
     var buttonState: Int = 0
@@ -13,21 +13,25 @@ class MouseReports {
         return report(0, 0, 0, 0)
     }
 
-    fun move(dx: Int, dy: Int): List<ByteArray> = split(dx, dy) { x, y -> report(x, y, 0, 0) }
+    fun move(dx: Int, dy: Int): List<ByteArray> = split(dx, dy, MAX_XY) { x, y -> report(x, y, 0, 0) }
 
     fun wheel(vertical: Int, horizontal: Int): List<ByteArray> =
-        split(vertical, horizontal) { v, h -> report(0, 0, v, h) }
+        split(vertical, horizontal, MAX_WHEEL) { v, h -> report(0, 0, v, h) }
 
-    private fun report(x: Int, y: Int, wheel: Int, pan: Int) =
-        byteArrayOf(buttonState.toByte(), x.toByte(), y.toByte(), wheel.toByte(), pan.toByte())
+    private fun report(x: Int, y: Int, wheel: Int, pan: Int) = byteArrayOf(
+        buttonState.toByte(),
+        x.toByte(), (x shr 8).toByte(),
+        y.toByte(), (y shr 8).toByte(),
+        wheel.toByte(), pan.toByte(),
+    )
 
-    private inline fun split(a: Int, b: Int, make: (Int, Int) -> ByteArray): List<ByteArray> {
+    private inline fun split(a: Int, b: Int, max: Int, make: (Int, Int) -> ByteArray): List<ByteArray> {
         val out = ArrayList<ByteArray>()
         var ra = a
         var rb = b
         while (ra != 0 || rb != 0) {
-            val sa = ra.coerceIn(-MAX, MAX)
-            val sb = rb.coerceIn(-MAX, MAX)
+            val sa = ra.coerceIn(-max, max)
+            val sb = rb.coerceIn(-max, max)
             out += make(sa, sb)
             ra -= sa
             rb -= sb
@@ -36,7 +40,8 @@ class MouseReports {
     }
 
     private companion object {
-        const val MAX = 127
+        const val MAX_XY = 32767
+        const val MAX_WHEEL = 127
     }
 }
 

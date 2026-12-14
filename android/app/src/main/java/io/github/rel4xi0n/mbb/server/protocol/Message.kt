@@ -11,6 +11,7 @@ object MessageType {
     const val RELEASE_ALL = 0x05
     const val WAKE = 0x06
     const val PING = 0x07
+    const val POINTER_SPEED = 0x08
     const val PONG = 0x81
     const val SCREEN_INFO = 0x82
     const val EDGE_HIT = 0x83
@@ -50,6 +51,9 @@ data object Wake : Message
 data class Ping(val seq: Long) : Message
 
 data class Pong(val seq: Long) : Message
+
+/** Phone pixels per PC pixel, in thousandths (1000 = the phone cursor moves exactly as far as the PC's). */
+data class PointerSpeed(val permille: Int) : Message
 
 /** rotation 0..3 as Surface.ROTATION_*. */
 data class ScreenInfo(val width: Int, val height: Int, val rotation: Int) : Message

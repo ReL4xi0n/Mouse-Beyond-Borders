@@ -38,7 +38,8 @@ public sealed class FrameReader(Stream stream)
                 MessageType.ReleaseAll => new ReleaseAll(),
                 MessageType.Wake => new Wake(),
                 MessageType.Ping => new Ping(BinaryPrimitives.ReadUInt32BigEndian(p)),
-                MessageType.Pong => new Pong(BinaryPrimitives.ReadUInt32BigEndian(p)),
+                MessageType.PointerSpeed => new PointerSpeed(BinaryPrimitives.ReadUInt16BigEndian(p)),
+                MessageType.Pong =>new Pong(BinaryPrimitives.ReadUInt32BigEndian(p)),
                 MessageType.ScreenInfo => new ScreenInfo(
                     BinaryPrimitives.ReadUInt16BigEndian(p), BinaryPrimitives.ReadUInt16BigEndian(p[2..]), p[4]),
                 MessageType.EdgeHit => new EdgeHit(

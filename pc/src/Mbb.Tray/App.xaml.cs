@@ -15,7 +15,8 @@ public partial class App : Application
 {
     private const int ForwardPort = 27184;
 
-    private sealed record Settings(string Device = "", string AdbPath = "", string ApkPath = "");
+    /// <summary>PointerSpeed: phone pixels per PC pixel (1 = the phone cursor moves like the PC's).</summary>
+    private sealed record Settings(string Device = "", string AdbPath = "", string ApkPath = "", double PointerSpeed = 1.0);
 
     private Settings _settings = new();
     private TrayIcon? _tray;
@@ -36,7 +37,12 @@ public partial class App : Application
         DispatcherUnhandledException += (_, _) => CursorHider.Restore();
 
         _settings = LoadSettings();
-        _tray = new TrayIcon(backToPc: () => _router?.ForcePc(), reconnect: () => _ = ConnectAsync(), exit: Shutdown);
+        _tray = new TrayIcon(
+            backToPc: () => _router?.ForcePc(),
+            reconnect: () => _ = ConnectAsync(),
+            exit: Shutdown,
+            pointerSpeed: _settings.PointerSpeed,
+            setPointerSpeed: SetPointerSpeed);
 
         if (string.IsNullOrWhiteSpace(_settings.Device))
         {
@@ -79,6 +85,7 @@ public partial class App : Application
             });
             _link.Received += OnPhoneMessage;
             _link.Connect(ForwardPort);
+            _link.Send(PointerSpeed.FromMultiplier(_settings.PointerSpeed));
 
             StartRouting(_link);
             _tray.SetStatus(LinkStatus.Connected, _settings.Device);
@@ -160,11 +167,26 @@ public partial class App : Application
         base.OnExit(e);
     }
 
+    private void SetPointerSpeed(double speed)
+    {
+        _settings = _settings with { PointerSpeed = speed };
+        if (_link is { IsConnected: true } link) link.Send(PointerSpeed.FromMultiplier(speed));
+        try
+        {
+            File.WriteAllText(SettingsPath, JsonSerializer.Serialize(_settings, new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch (Exception ex)
+        {
+            _tray?.Notify("Ayar kaydedilemedi", ex.Message); // the new speed still applies until exit
+        }
+    }
+
+    private static string SettingsPath => Path.Combine(AppContext.BaseDirectory, "appsettings.json");
+
     private static Settings LoadSettings()
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
-        if (!File.Exists(path)) return new Settings();
-        return JsonSerializer.Deserialize<Settings>(File.ReadAllText(path),
+        if (!File.Exists(SettingsPath)) return new Settings();
+        return JsonSerializer.Deserialize<Settings>(File.ReadAllText(SettingsPath),
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new Settings();
     }
 

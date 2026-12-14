@@ -2,6 +2,7 @@ package io.github.rel4xi0n.mbb.server
 
 import android.net.LocalServerSocket
 import io.github.rel4xi0n.mbb.server.hid.HidDescriptors
+import io.github.rel4xi0n.mbb.server.hid.MouseReports
 import io.github.rel4xi0n.mbb.server.protocol.FrameReader
 import io.github.rel4xi0n.mbb.server.protocol.FrameWriter
 import io.github.rel4xi0n.mbb.server.protocol.Message
@@ -9,6 +10,8 @@ import io.github.rel4xi0n.mbb.server.protocol.Ping
 import io.github.rel4xi0n.mbb.server.protocol.Pong
 import io.github.rel4xi0n.mbb.server.protocol.ScreenInfo
 import io.github.rel4xi0n.mbb.server.uhid.UhidDevice
+import io.github.rel4xi0n.mbb.server.protocol.MouseMove
+import java.io.BufferedInputStream
 import java.io.InputStream
 import java.io.OutputStream
 
@@ -22,40 +25,106 @@ object Server {
     private const val MOUSE_PRODUCT_ID = 0x0001
     private const val KEYBOARD_PRODUCT_ID = 0x0002
 
+    private const val MOUSE_NAME = "MBB Mouse"
+
+    /** Written by [PointerSettings] before it changes anything; shell can write here. */
+    private val POINTER_STASH = java.io.File("/data/local/tmp/mbb-pointer-settings")
+
+    /** Pixels per count measured on a Galaxy A54 in the tuned mode, for when calibration fails. */
+    private const val FALLBACK_PIXELS_PER_COUNT = 0.042
+
     @JvmStatic
     fun main(args: Array<String>) {
+        val pointer = PointerSettings(Shell.SYSTEM, POINTER_STASH)
+        pointer.restore() // a previous server may have been killed before it could
         val serverSocket = LocalServerSocket(SOCKET_NAME)
         log("listening on @$SOCKET_NAME")
         while (true) {
             serverSocket.accept().use { client ->
                 log("client connected")
-                val mouse = UhidDevice("MBB Mouse", HidDescriptors.MOUSE, MOUSE_PRODUCT_ID)
+                val mouse = UhidDevice(MOUSE_NAME, HidDescriptors.MOUSE, MOUSE_PRODUCT_ID)
                 val keyboard = UhidDevice("MBB Keyboard", HidDescriptors.KEYBOARD, KEYBOARD_PRODUCT_ID)
                 try {
+                    pointer.apply()
+                    val screen = screenInfo()
+                    val cursor = InputManagerCursorLocator()
+                    val scaler = PointerScaler(measureGain(mouse, cursor, screen?.width ?: 1080))
                     val out = client.outputStream
-                    screenInfo()?.let { send(out, it) }
-                    serveOnce(client.inputStream, out, Dispatcher(mouse, keyboard, InputManagerCursorLocator(), ::wakeScreen))
+                    screen?.let { send(out, it) }
+                    val dispatcher = Dispatcher(mouse, keyboard, cursor, scaler, ::wakeScreen)
+                    serveOnce(client.inputStream, out, dispatcher)
                 } catch (e: Exception) {
                     log("client error: $e")
                 } finally {
                     mouse.close()
                     keyboard.close()
-                    log("client gone, devices removed")
+                    pointer.restore()
+                    log("client gone, devices removed, pointer settings restored")
                 }
             }
         }
     }
 
+    /**
+     * Waits for Android to pick up the new mouse with a flat curve (both land asynchronously), then
+     * measures its pixels per count on the real cursor.
+     */
+    private fun measureGain(mouse: UhidDevice, cursor: CursorLocator, screenWidth: Int): Double {
+        val flat = (1..30).any {
+            val curve = try {
+                MouseCurve.flatGain(Shell.SYSTEM.run("dumpsys", "input"), MOUSE_NAME)
+            } catch (e: Exception) {
+                null
+            }
+            curve != null || run { Thread.sleep(100); false }
+        }
+        if (!flat) log("flat mouse curve not seen; calibrating anyway")
+
+        val reports = MouseReports()
+        val measured = try {
+            GainCalibrator(
+                screenWidth = screenWidth,
+                move = { counts -> reports.move(counts, 0).forEach(mouse::send) },
+                position = cursor::position,
+            ).measure()
+        } catch (e: Exception) {
+            log("calibration failed: $e")
+            null
+        }
+        return (measured ?: FALLBACK_PIXELS_PER_COUNT).also {
+            log(if (measured != null) "mouse gain $it px/count (measured)" else "mouse gain unknown, using $it px/count")
+        }
+    }
+
     /** Serves one client until its stream ends or fails, then releases every key and button. */
     fun serveOnce(input: InputStream, output: OutputStream, dispatcher: Dispatcher) {
-        val reader = FrameReader(input)
+        val reader = FrameReader(BufferedInputStream(input))
+        fun next(): Message? = try {
+            reader.readNext()
+        } catch (_: java.io.IOException) {
+            null
+        }
+
+        var held: Message? = null
         try {
             while (true) {
-                val message = try {
-                    reader.readNext()
-                } catch (_: java.io.IOException) {
-                    null
-                } ?: break
+                var message = held ?: next() ?: break
+                held = null
+                if (message is MouseMove) {
+                    // Moves that queued up (after a Wi-Fi stall) become one move: one report, no burst.
+                    var dx = message.dx.toInt()
+                    var dy = message.dy.toInt()
+                    while (reader.hasBuffered()) {
+                        val following = next() ?: break
+                        if (following !is MouseMove || !fitsShort(dx + following.dx) || !fitsShort(dy + following.dy)) {
+                            held = following
+                            break
+                        }
+                        dx += following.dx
+                        dy += following.dy
+                    }
+                    message = MouseMove(dx.toShort(), dy.toShort())
+                }
                 val reply = if (message is Ping) Pong(message.seq) else dispatcher.handle(message)
                 reply?.let { send(output, it) }
             }
@@ -63,6 +132,8 @@ object Server {
             dispatcher.releaseAll()
         }
     }
+
+    private fun fitsShort(v: Int) = v in Short.MIN_VALUE..Short.MAX_VALUE
 
     private fun send(out: OutputStream, m: Message) {
         out.write(FrameWriter.encode(m))

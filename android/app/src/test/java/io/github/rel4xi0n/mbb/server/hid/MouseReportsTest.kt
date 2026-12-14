@@ -8,11 +8,15 @@ import org.junit.Test
 class MouseReportsTest {
     private fun bytes(vararg v: Int) = ByteArray(v.size) { v[it].toByte() }
 
+    /** 16-bit little-endian x and y of a mouse report. */
+    private fun x(r: ByteArray) = ((r[1].toInt() and 0xFF) or (r[2].toInt() shl 8)).toShort().toInt()
+    private fun y(r: ByteArray) = ((r[3].toInt() and 0xFF) or (r[4].toInt() shl 8)).toShort().toInt()
+
     @Test
     fun smallMoveIsOneReport() {
         val reports = MouseReports().move(5, -3)
         assertEquals(1, reports.size)
-        assertArrayEquals(bytes(0, 5, -3, 0, 0), reports[0])
+        assertArrayEquals(bytes(0, 5, 0, -3, -1, 0, 0), reports[0])
     }
 
     @Test
@@ -21,17 +25,26 @@ class MouseReportsTest {
     }
 
     @Test
-    fun splitsLargeDeltasWithoutLoss() {
-        val reports = MouseReports().move(300, -260)
-        assertEquals(300, reports.sumOf { it[1].toInt() })
-        assertEquals(-260, reports.sumOf { it[2].toInt() })
-        assertTrue(reports.all { r -> r[1] in -127..127 && r[2] in -127..127 })
+    fun largeMoveIsStillOneReport() {
+        // One report per move keeps a burst from overflowing the kernel's event buffer.
+        val reports = MouseReports().move(3000, -2600)
+        assertEquals(1, reports.size)
+        assertEquals(3000, x(reports[0]))
+        assertEquals(-2600, y(reports[0]))
+    }
+
+    @Test
+    fun splitsDeltasBeyond16BitsWithoutLoss() {
+        val reports = MouseReports().move(70000, -40000)
+        assertEquals(70000, reports.sumOf { x(it) })
+        assertEquals(-40000, reports.sumOf { y(it) })
+        assertTrue(reports.all { x(it) in -32767..32767 && y(it) in -32767..32767 })
     }
 
     @Test
     fun reportsCarryButtonState() {
         val m = MouseReports()
-        assertArrayEquals(bytes(1, 0, 0, 0, 0), m.buttons(0b1))
+        assertArrayEquals(bytes(1, 0, 0, 0, 0, 0, 0), m.buttons(0b1))
         assertEquals(1, m.buttonState)
         assertEquals(1, m.move(1, 0)[0][0].toInt())
         assertEquals(1, m.wheel(1, 0)[0][0].toInt())
@@ -40,9 +53,9 @@ class MouseReportsTest {
     @Test
     fun wheelClamps() {
         val reports = MouseReports().wheel(200, -3)
-        assertEquals(200, reports.sumOf { it[3].toInt() })
-        assertEquals(-3, reports.sumOf { it[4].toInt() })
-        assertTrue(reports.all { it[3] <= 127 })
+        assertEquals(200, reports.sumOf { it[5].toInt() })
+        assertEquals(-3, reports.sumOf { it[6].toInt() })
+        assertTrue(reports.all { it[5] <= 127 })
     }
 
     @Test
@@ -54,8 +67,8 @@ class MouseReportsTest {
     }
 
     @Test
-    fun mouseDescriptorDeclares5ByteReport() {
-        assertEquals(40, inputBits(HidDescriptors.MOUSE))
+    fun mouseDescriptorDeclares7ByteReport() {
+        assertEquals(56, inputBits(HidDescriptors.MOUSE))
     }
 
     @Test

@@ -10,6 +10,7 @@ public enum MessageType : byte
     ReleaseAll = 0x05,
     Wake = 0x06,
     Ping = 0x07,
+    PointerSpeed = 0x08,
     Pong = 0x81,
     ScreenInfo = 0x82,
     EdgeHit = 0x83,
@@ -38,6 +39,18 @@ public sealed record Wake : Message;
 public sealed record Ping(uint Seq) : Message;
 
 public sealed record Pong(uint Seq) : Message;
+
+/// <summary>
+/// Phone pixels per PC pixel, in thousandths: 1000 moves the phone cursor exactly as many pixels as the
+/// PC cursor would have moved. The phone undoes its own acceleration, so this is the whole gain.
+/// </summary>
+public sealed record PointerSpeed(ushort Permille) : Message
+{
+    public const double Min = 0.1, Max = 10.0;
+
+    public static PointerSpeed FromMultiplier(double multiplier) =>
+        new((ushort)Math.Round(1000 * (double.IsNaN(multiplier) ? 1.0 : Math.Clamp(multiplier, Min, Max))));
+}
 
 /// <summary>Rotation 0..3 in quarter turns, as Android's Surface.ROTATION_*.</summary>
 public sealed record ScreenInfo(ushort Width, ushort Height, byte Rotation) : Message;

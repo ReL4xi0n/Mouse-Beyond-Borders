@@ -10,11 +10,15 @@ internal sealed class TrayIcon : IDisposable
 {
     private readonly NotifyIcon _icon;
 
-    public TrayIcon(Action backToPc, Action reconnect, Action exit)
+    /// <summary>Phone pixels per PC pixel offered in the menu; 1 = the same as on the PC.</summary>
+    private static readonly double[] Speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0];
+
+    public TrayIcon(Action backToPc, Action reconnect, Action exit, double pointerSpeed, Action<double> setPointerSpeed)
     {
         var menu = new ContextMenuStrip();
         menu.Items.Add("PC'ye dön  (Ctrl+Alt+Home)", null, (_, _) => backToPc());
         menu.Items.Add("Yeniden bağlan", null, (_, _) => reconnect());
+        menu.Items.Add(SpeedMenu(pointerSpeed, setPointerSpeed));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Çıkış", null, (_, _) => exit());
 
@@ -25,6 +29,23 @@ internal sealed class TrayIcon : IDisposable
             Visible = true,
         };
         SetStatus(LinkStatus.Connecting);
+    }
+
+    private static ToolStripMenuItem SpeedMenu(double current, Action<double> set)
+    {
+        var menu = new ToolStripMenuItem("Telefonda imleç hızı");
+        foreach (var speed in Speeds)
+        {
+            var label = speed == 1.0 ? "1×  (PC ile aynı)" : $"{speed:0.##}×";
+            var item = new ToolStripMenuItem(label) { Checked = Math.Abs(speed - current) < 0.001 };
+            item.Click += (_, _) =>
+            {
+                foreach (ToolStripMenuItem other in menu.DropDownItems) other.Checked = other == item;
+                set(speed);
+            };
+            menu.DropDownItems.Add(item);
+        }
+        return menu;
     }
 
     public void SetStatus(LinkStatus status, string? detail = null)

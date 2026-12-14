@@ -8,6 +8,7 @@ import io.github.rel4xi0n.mbb.server.protocol.KeyboardReport
 import io.github.rel4xi0n.mbb.server.protocol.MouseButtons
 import io.github.rel4xi0n.mbb.server.protocol.MouseMove
 import io.github.rel4xi0n.mbb.server.protocol.Ping
+import io.github.rel4xi0n.mbb.server.protocol.PointerSpeed
 import io.github.rel4xi0n.mbb.server.protocol.Pong
 import io.github.rel4xi0n.mbb.server.protocol.ReleaseAll
 import io.github.rel4xi0n.mbb.server.protocol.Wake
@@ -39,7 +40,7 @@ class DispatcherTest {
     @Test
     fun mouseMoveWritesReport() {
         dispatcher.handle(MouseMove(5, -3))
-        assertArrayEquals(bytes(0, 5, -3, 0, 0), mouse.reports.single())
+        assertArrayEquals(bytes(0, 5, 0, -3, -1, 0, 0), mouse.reports.single())
     }
 
     @Test
@@ -55,7 +56,7 @@ class DispatcherTest {
 
         dispatcher.handle(ReleaseAll)
 
-        assertArrayEquals(ByteArray(5), mouse.reports.last())
+        assertArrayEquals(ByteArray(7), mouse.reports.last())
         assertArrayEquals(ByteArray(8), keyboard.reports.last())
     }
 
@@ -68,7 +69,7 @@ class DispatcherTest {
 
         Server.serveOnce(input, ByteArrayOutputStream(), dispatcher)
 
-        assertArrayEquals(ByteArray(5), mouse.reports.last())
+        assertArrayEquals(ByteArray(7), mouse.reports.last())
         assertArrayEquals(ByteArray(8), keyboard.reports.last())
     }
 
@@ -80,6 +81,68 @@ class DispatcherTest {
 
         val replies = FrameReader(ByteArrayInputStream(out.toByteArray()))
         assertEquals(Pong(42), replies.readNext())
+    }
+
+    @Test
+    fun moveIsScaledByTheDeviceGainAndSpeed() {
+        val scaled = Dispatcher(mouse, keyboard, scaler = PointerScaler(pixelsPerCount = 0.5)) { }
+
+        scaled.handle(MouseMove(3, 0))
+        assertArrayEquals(bytes(0, 6, 0, 0, 0, 0, 0), mouse.reports.last())
+
+        scaled.handle(PointerSpeed(2000))
+        scaled.handle(MouseMove(3, 0))
+        assertArrayEquals(bytes(0, 12, 0, 0, 0, 0, 0), mouse.reports.last())
+    }
+
+    @Test
+    fun moveTooSmallForOneCountSendsNothing() {
+        val scaled = Dispatcher(mouse, keyboard, scaler = PointerScaler(pixelsPerCount = 4.0)) { }
+        scaled.handle(MouseMove(1, 0))
+        assertTrue(mouse.reports.isEmpty())
+    }
+
+    @Test
+    fun pointerSpeedIsClampedToASaneRange() {
+        val scaler = PointerScaler()
+        val scaled = Dispatcher(mouse, keyboard, scaler = scaler) { }
+        scaled.handle(PointerSpeed(0))
+        assertEquals(0.1, scaler.speed, 1e-9)
+        scaled.handle(PointerSpeed(60000))
+        assertEquals(10.0, scaler.speed, 1e-9)
+    }
+
+    @Test
+    fun queuedMovesAreMergedIntoOneReport() {
+        // A Wi-Fi stall delivers many frames at once; one report each would overflow the kernel buffer.
+        val frames = (1..100).map { FrameWriter.encode(MouseMove(3, -1)) }.reduce(ByteArray::plus)
+
+        Server.serveOnce(ByteArrayInputStream(frames), ByteArrayOutputStream(), dispatcher)
+
+        val moves = mouse.reports.dropLast(1) // the last one is releaseAll's
+        assertArrayEquals(bytes(0, 44, 1, -100, -1, 0, 0), moves.single()) // x 300 = 0x012C, y -100
+    }
+
+    @Test
+    fun mergingKeepsOtherMessagesInOrder() {
+        val frames = FrameWriter.encode(MouseMove(1, 0)) + FrameWriter.encode(MouseMove(1, 0)) +
+            FrameWriter.encode(MouseButtons(1)) + FrameWriter.encode(MouseMove(5, 0))
+
+        Server.serveOnce(ByteArrayInputStream(frames), ByteArrayOutputStream(), dispatcher)
+
+        assertArrayEquals(bytes(0, 2, 0, 0, 0, 0, 0), mouse.reports[0])
+        assertArrayEquals(bytes(1, 0, 0, 0, 0, 0, 0), mouse.reports[1])
+        assertArrayEquals(bytes(1, 5, 0, 0, 0, 0, 0), mouse.reports[2])
+    }
+
+    @Test
+    fun mergingStopsBeforeOverflowingAShort() {
+        val frames = (1..3).map { FrameWriter.encode(MouseMove(20000, 0)) }.reduce(ByteArray::plus)
+
+        Server.serveOnce(ByteArrayInputStream(frames), ByteArrayOutputStream(), dispatcher)
+
+        val xs = mouse.reports.dropLast(1).map { ((it[1].toInt() and 0xFF) or (it[2].toInt() shl 8)).toShort().toInt() }
+        assertEquals(60000, xs.sum())
     }
 
     @Test
