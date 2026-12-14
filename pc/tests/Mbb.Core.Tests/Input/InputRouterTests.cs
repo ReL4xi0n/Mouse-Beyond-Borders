@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using Mbb.Core.Input;
+using Mbb.Core.Layout;
 using Mbb.Core.Link;
 using Mbb.Core.Protocol;
 
@@ -33,7 +34,7 @@ public class InputRouterTests : IDisposable
     private static readonly ScanCode A = new(0x1E, false);
 
     // Primary monitor 1920x1080: phone zone is the middle third of the bottom edge.
-    private static readonly EdgeZone Zone = new(640, 1280, 1080);
+    private static readonly EdgeZone Zone = new(ScreenSide.Bottom, 1080, 640, 1280);
 
     private readonly FakeLink _link = new();
     private readonly InputRouter _router;
@@ -232,12 +233,21 @@ public class InputRouterTests : IDisposable
     }
 
     [Fact]
-    public void EdgeZone_HitsOnlyBottomRowWithinRange()
+    public void Entering_PostsEnterAtOppositeEdge()
     {
-        Assert.True(Zone.Hits(640, 1079));
-        Assert.True(Zone.Hits(1280, 1079));
-        Assert.False(Zone.Hits(639, 1079));
-        Assert.False(Zone.Hits(960, 1077));
-        Assert.Equal(new EdgeZone(640, 1280, 1080), EdgeZone.BottomCenterThird(0, 0, 1920, 1080));
+        Assert.True(_router.HandleMouseMove(960, 1079, 0, 5)); // the middle of the zone
+
+        Eventually(() => _link.Sent.Contains(new EnterAt(EdgeHit.Top, 500)));
+        Assert.True(_link.Sent.ToList().IndexOf(new Wake()) < _link.Sent.ToList().IndexOf(new EnterAt(EdgeHit.Top, 500)));
+    }
+
+    [Fact]
+    public void ZoneCanChangeWhileRunning()
+    {
+        _router.Zone = new EdgeZone(ScreenSide.Right, 1920, 0, 360);
+
+        Assert.False(_router.HandleMouseMove(960, 1079, 0, 5)); // the old zone no longer leads to the phone
+        Assert.True(_router.HandleMouseMove(1919, 180, 5, 0));
+        Eventually(() => _link.Sent.Contains(new EnterAt(EdgeHit.Left, 500)));
     }
 }

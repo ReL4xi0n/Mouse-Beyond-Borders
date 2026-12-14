@@ -1,4 +1,5 @@
 using System.Threading.Channels;
+using Mbb.Core.Layout;
 using Mbb.Core.Link;
 using Mbb.Core.Protocol;
 
@@ -16,7 +17,7 @@ public sealed class InputRouter : IDisposable
     private const int WheelNotch = 120;
 
     private readonly IPhoneLink _link;
-    private readonly EdgeZone _zone;
+    private EdgeZone _zone;
     private readonly object _gate = new();
     private readonly Channel<Message> _outbox = Channel.CreateUnbounded<Message>(new() { SingleReader = true });
     private readonly KeyboardState _keyboard = new();
@@ -37,6 +38,13 @@ public sealed class InputRouter : IDisposable
 
     public RouterMode Mode { get; private set; } = RouterMode.Pc;
 
+    /// <summary>The monitor stretch that leads to the phone; changes when the user moves the phone or the monitors change.</summary>
+    public EdgeZone Zone
+    {
+        get { lock (_gate) return _zone; }
+        set { lock (_gate) _zone = value; }
+    }
+
     public event Action<RouterMode>? ModeChanged;
 
     public bool HandleMouseMove(int x, int y, int dx, int dy)
@@ -49,9 +57,10 @@ public sealed class InputRouter : IDisposable
                 Post(new MouseMove(ClampShort(dx), ClampShort(dy)));
                 return true;
             }
-            if (dy <= 0 || !_zone.Hits(x, y) || !_link.IsConnected) return false;
+            if (!_zone.Hits(x, y, dx, dy) || !_link.IsConnected) return false;
             Mode = RouterMode.Phone;
             Post(new Wake());
+            Post(new EnterAt((byte)_zone.Side.Opposite(), _zone.AlongPermille(x, y)));
             entered = true;
         }
         if (entered) ModeChanged?.Invoke(RouterMode.Phone);
