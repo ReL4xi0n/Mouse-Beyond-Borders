@@ -180,8 +180,11 @@ public partial class App : Application
                 Path.Combine(FindRepoRoot(), "android", "app", "build", "outputs", "apk", "debug", "app-debug.apk"));
 
             var runner = new ProcessRunner();
-            var phone = await new PhoneFinder(adbPath, runner).ConnectAsync(
+            var finder = new PhoneFinder(adbPath, runner);
+            var phone = await finder.ConnectAsync(
                 _settings.Device, string.IsNullOrWhiteSpace(_settings.DeviceSerial) ? null : _settings.DeviceSerial);
+            // Survive Android switching wireless debugging off when Wi-Fi drops or roams.
+            phone = await finder.PinPortAsync(phone);
             if (phone.Address != _settings.Device || (phone.Serial is not null && phone.Serial != _settings.DeviceSerial))
             {
                 _settings = _settings with { Device = phone.Address, DeviceSerial = phone.Serial ?? _settings.DeviceSerial };

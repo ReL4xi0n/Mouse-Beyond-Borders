@@ -115,6 +115,74 @@ public class PhoneFinderTests
     }
 
     [Fact]
+    public void Parse_AlsoKeepsTheFixedPortService()
+    {
+        var output = "adb-R5CW31CFCHB\t_adb._tcp\t10.35.20.62:5555\n";
+        Assert.Equal([new AdbService("adb-R5CW31CFCHB", "10.35.20.62:5555", Fixed: true)], PhoneFinder.ParseMdns(output));
+    }
+
+    [Fact]
+    public void Pick_PrefersTheFixedPort_OfTheKnownPhone()
+    {
+        var services = PhoneFinder.ParseMdns(Mdns + "adb-R5CW31CFCHB\t_adb._tcp\t10.35.20.62:5555\n");
+        Assert.Equal("10.35.20.62:5555", PhoneFinder.Pick(services, serial: "R5CW31CFCHB", lastAddress: "")?.Address);
+    }
+
+    [Fact]
+    public void Pick_FixedPortName_DoesNotMatchALongerSerial()
+    {
+        var services = PhoneFinder.ParseMdns("adb-R5CW31CFCHBX\t_adb._tcp\t10.35.20.9:5555\n");
+        Assert.Null(PhoneFinder.Pick(services, serial: "R5CW31CFCHB", lastAddress: ""));
+    }
+
+    [Fact]
+    public async Task PinPort_MovesAdbToTheFixedPort()
+    {
+        var runner = new ScriptedRunner(new()
+        {
+            ["-s 10.35.20.62:34323 tcpip 5555"] = "restarting in TCP mode port: 5555",
+            ["connect 10.35.20.62:5555"] = "connected to 10.35.20.62:5555",
+        });
+
+        var pinned = await new PhoneFinder("adb", runner, NoDelay)
+            .PinPortAsync(new PhoneAddress("10.35.20.62:34323", "R5CW31CFCHB"));
+
+        Assert.Equal(new PhoneAddress("10.35.20.62:5555", "R5CW31CFCHB"), pinned);
+    }
+
+    [Fact]
+    public async Task PinPort_DoesNothing_WhenAlreadyOnTheFixedPort()
+    {
+        var runner = new ScriptedRunner([]);
+        var here = new PhoneAddress("10.35.20.62:5555", "R5CW31CFCHB");
+
+        Assert.Equal(here, await new PhoneFinder("adb", runner, NoDelay).PinPortAsync(here));
+        Assert.Empty(runner.Calls);
+    }
+
+    [Fact]
+    public async Task PinPort_KeepsTheAddress_WhenThePhoneRefuses()
+    {
+        var runner = new ScriptedRunner(new() { ["-s 10.35.20.62:34323 tcpip 5555"] = "error: closed" });
+        var here = new PhoneAddress("10.35.20.62:34323", "R5CW31CFCHB");
+
+        Assert.Equal(here, await new PhoneFinder("adb", runner, NoDelay).PinPortAsync(here));
+        Assert.DoesNotContain("connect 10.35.20.62:5555", runner.Calls);
+    }
+
+    [Fact]
+    public async Task PinPort_GivesUp_AfterAFewTries_WhenTheFixedPortNeverAnswers()
+    {
+        var runner = new ScriptedRunner(new() { ["-s 10.35.20.62:34323 tcpip 5555"] = "restarting in TCP mode port: 5555" });
+        var here = new PhoneAddress("10.35.20.62:34323", "R5CW31CFCHB");
+
+        await Assert.ThrowsAsync<AdbException>(() => new PhoneFinder("adb", runner, NoDelay).PinPortAsync(here));
+        Assert.InRange(runner.Calls.Count(c => c == "connect 10.35.20.62:5555"), 2, 10);
+    }
+
+    private static Task NoDelay(TimeSpan _, CancellationToken __) => Task.CompletedTask;
+
+    [Fact]
     public async Task Connect_Throws_WhenThePhoneIsNowhere()
     {
         var runner = new ScriptedRunner(new()
