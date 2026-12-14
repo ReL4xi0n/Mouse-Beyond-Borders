@@ -4,10 +4,11 @@ using System.Text.Json;
 using System.Windows;
 using Mbb.Core.Adb;
 using Mbb.Core.Input;
+using Mbb.Core.Layout;
 using Mbb.Core.Link;
 using Mbb.Core.Protocol;
 using Mbb.Tray.Hooks;
-using Screen = System.Windows.Forms.Screen;
+using Microsoft.Win32;
 
 namespace Mbb.Tray;
 
@@ -19,9 +20,14 @@ public partial class App : Application
     /// Device: the phone's last wireless-debugging ip:port; DeviceSerial: its hardware serial, used to find it
     /// again when the port or network changes. Both are learnt and saved by the app.
     /// PointerSpeed: phone pixels per PC pixel (1 = the phone cursor moves like the PC's).
+    /// Placement: where the phone sits around the monitors; the cursor crosses to it through that edge.
     /// </summary>
     private sealed record Settings(
-        string Device = "", string DeviceSerial = "", string AdbPath = "", string ApkPath = "", double PointerSpeed = 1.0);
+        string Device = "", string DeviceSerial = "", string AdbPath = "", string ApkPath = "", double PointerSpeed = 1.0,
+        PhonePlacement? Placement = null)
+    {
+        public PhonePlacement PlacementOrDefault => Placement ?? PhonePlacement.Default;
+    }
 
     private static readonly TimeSpan FirstRetry = TimeSpan.FromSeconds(3), MaxRetry = TimeSpan.FromSeconds(15);
     private CancellationTokenSource? _retry;
@@ -34,8 +40,16 @@ public partial class App : Application
     private PhoneLink? _link;
     private InputRouter? _router;
     private LowLevelHooks? _hooks;
-    private volatile int _phoneWidth = 1080;
-    private volatile int _returnX = -1; // where the PC cursor reappears after an edge return; -1 = where it left
+    private readonly object _returnGate = new();
+    private (int X, int Y)? _returnPoint; // where the PC cursor reappears after the phone's edge was hit
+
+    /// <summary>The monitors as Windows reports them now; refreshed when the display settings change.</summary>
+    public IReadOnlyList<MonitorInfo> Monitors { get; private set; } = [];
+
+    /// <summary>Raised on the UI thread when the monitors, the placement or the connection change.</summary>
+    public event Action? StateChanged;
+
+    public PhonePlacement Placement => _settings.PlacementOrDefault;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -47,6 +61,8 @@ public partial class App : Application
         DispatcherUnhandledException += (_, _) => CursorHider.Restore();
 
         _settings = LoadSettings();
+        Monitors = Mbb.Tray.Monitors.Current();
+        SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         _tray = new TrayIcon(
             backToPc: () => _router?.ForcePc(),
             reconnect: () => _ = ConnectAsync(),
@@ -108,11 +124,7 @@ public partial class App : Application
         _tray!.SetStatus(LinkStatus.Connecting);
         try
         {
-            var adbPath = Resolve(_settings.AdbPath, () =>
-            {
-                var sdk = Environment.GetEnvironmentVariable("ANDROID_HOME");
-                return sdk is null ? "adb" : Path.Combine(sdk, "platform-tools", "adb.exe");
-            });
+            var adbPath = AdbLocator.Find(_settings.AdbPath);
             var apk = Resolve(_settings.ApkPath, () =>
                 Path.Combine(FindRepoRoot(), "android", "app", "build", "outputs", "apk", "debug", "app-debug.apk"));
 
@@ -145,6 +157,8 @@ public partial class App : Application
             _link = link;
             link.Connect(ForwardPort);
             link.Send(PointerSpeed.FromMultiplier(_settings.PointerSpeed));
+            // The phone returns control through the edge that faces the PC.
+            link.Send(new SetPhoneEdge((byte)_settings.PlacementOrDefault.Side.Opposite()));
 
             StartRouting(link);
             _tray.SetStatus(LinkStatus.Connected, _settings.Device);
@@ -164,54 +178,76 @@ public partial class App : Application
         }
     }
 
+    private EdgeZone CurrentZone() => PhoneLayout.Zone(Monitors, _settings.PlacementOrDefault);
+
     private void StartRouting(IPhoneLink link)
     {
-        var bounds = Screen.PrimaryScreen!.Bounds;
-        var zone = EdgeZone.BottomCenterThird(bounds.Left, bounds.Top, bounds.Width, bounds.Height);
-        var lockPoint = new Native.POINT { X = bounds.Left + bounds.Width / 2, Y = bounds.Top + bounds.Height / 2 };
-        var lastEntryX = lockPoint.X;
-        _zone = zone;
+        var primary = PhoneLayout.Primary(Monitors).Bounds;
+        // Parked here while the phone has control: far from any edge, so it never re-enters by accident.
+        var lockPoint = new Native.POINT { X = primary.Left + primary.Width / 2, Y = primary.Top + primary.Height / 2 };
+        ushort lastEntryAlong = 500;
 
-        _router = new InputRouter(link, zone);
-        _router.ModeChanged += mode =>
+        var router = new InputRouter(link, CurrentZone());
+        router.ModeChanged += mode =>
         {
+            var zone = router.Zone;
             if (mode == RouterMode.Phone)
             {
                 Native.GetCursorPos(out var at);
-                lastEntryX = at.X;
+                lastEntryAlong = zone.AlongPermille(at.X, at.Y);
                 Native.SetCursorPos(lockPoint.X, lockPoint.Y);
                 CursorHider.Hide();
             }
             else
             {
                 CursorHider.Restore();
-                // Come back a little above the edge, so the next tiny move does not re-enter the phone.
-                var x = _returnX >= 0 ? _returnX : lastEntryX;
-                _returnX = -1;
-                Native.SetCursorPos(x, zone.BottomY - 40);
+                (int X, int Y)? back;
+                lock (_returnGate) { back = _returnPoint; _returnPoint = null; }
+                // Come back a little inside the edge, so the next tiny move does not re-enter the phone.
+                var (x, y) = back ?? zone.PointAt(lastEntryAlong, inset: ReturnInset);
+                Native.SetCursorPos(x, y);
             }
         };
-        _hooks = new LowLevelHooks(_router, lockPoint);
+        _router = router;
+        _hooks = new LowLevelHooks(router, lockPoint);
     }
 
-    private EdgeZone _zone;
+    private const int ReturnInset = 40;
 
     /// <summary>Raised on the link's receive thread.</summary>
     private void OnPhoneMessage(Message message)
     {
-        switch (message)
-        {
-            case ScreenInfo info:
-                _phoneWidth = Math.Max(1, (int)info.Width);
-                break;
-            case EdgeHit hit when hit.Edge == EdgeHit.Top:
-                // Map the phone's x onto the stretch of the monitor edge that leads to the phone.
-                var span = _zone.Right - _zone.Left;
-                _returnX = _zone.Left + (int)((long)hit.Along * span / 1000);
-                _router?.ForcePc();
-                break;
-        }
+        if (message is not EdgeHit hit || _router is not { } router) return;
+        var zone = router.Zone;
+        if (hit.Edge != (byte)zone.Side.Opposite()) return; // an edge that does not face the PC
+        // Map where the phone's edge was hit onto the stretch of the monitor edge that leads to the phone.
+        var point = zone.PointAt(hit.Along, inset: ReturnInset);
+        lock (_returnGate) _returnPoint = point;
+        router.ForcePc();
     }
+
+    /// <summary>Moves the phone to a new place around the monitors: saved, and used at once if connected.</summary>
+    public void SetPlacement(PhonePlacement placement)
+    {
+        _settings = _settings with { Placement = placement };
+        SaveSettings();
+        ApplyPlacement();
+    }
+
+    private void ApplyPlacement()
+    {
+        if (_router is { } router) router.Zone = CurrentZone();
+        if (_link is { IsConnected: true } link)
+            link.Send(new SetPhoneEdge((byte)_settings.PlacementOrDefault.Side.Opposite()));
+        StateChanged?.Invoke();
+    }
+
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e) =>
+        Dispatcher.BeginInvoke(() =>
+        {
+            Monitors = Mbb.Tray.Monitors.Current();
+            ApplyPlacement(); // the zone falls back to the primary monitor if the phone's monitor is gone
+        });
 
     private void TearDownLink()
     {
@@ -231,6 +267,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _exiting = true;
+        SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         _retry?.Cancel();
         TearDownLink();
         _tray?.Dispose();
