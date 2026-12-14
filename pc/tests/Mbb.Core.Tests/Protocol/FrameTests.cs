@@ -39,6 +39,7 @@ public class FrameTests
         new ScreenInfo(1080, 2340, 3),
         new EdgeHit(EdgeHit.Right, 1000),
         new SetPhoneEdge(EdgeHit.Left),
+        new SetPhoneTurn(3),
         new EnterAt(EdgeHit.Bottom, 250),
         new ClipboardChunk(true, "Merhaba dünya"u8.ToArray()),
         new ClipboardChunk(false, []),
@@ -96,6 +97,12 @@ public class FrameTests
     public void Encode_EdgeHit()
     {
         Assert.Equal(new byte[] { 0x00, 0x04, 0x83, 0x00, 0x01, 0xF4 }, FrameWriter.Encode(new EdgeHit(EdgeHit.Top, 500)));
+    }
+
+    [Fact]
+    public void Encode_SetPhoneTurn()
+    {
+        Assert.Equal(new byte[] { 0x00, 0x02, 0x0C, 0x01 }, FrameWriter.Encode(new SetPhoneTurn(1)));
     }
 
     [Fact]

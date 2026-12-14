@@ -114,7 +114,7 @@
             <StackPanel>
                 <local:LayoutCanvas x:Name="Layout" Height="240" />
                 <TextBlock Style="{StaticResource Caption}" Margin="0,12,0,0"
-                           Text="Telefonu sürükleyip bir monitör kenarına bırakın; imleç o kenardan geçer." />
+                           Text="Telefonu sürükleyip bir monitör kenarına bırakın; imleç o kenardan geçer. Monitöre yakın bırakırsanız kenar boyunca yatar, uzağa çekerseniz dik durur. Telefona tıklamak onu ters çevirir; nokta telefonun üst tarafıdır (kamera)." />
             </StackPanel>
         </Border>
 

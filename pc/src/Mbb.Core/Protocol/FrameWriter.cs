@@ -53,6 +53,9 @@ public static class FrameWriter
             case SetPhoneEdge s:
                 p[0] = s.Edge;
                 break;
+            case SetPhoneTurn t:
+                p[0] = t.Turn;
+                break;
             case EnterAt a:
                 p[0] = a.Edge;
                 BinaryPrimitives.WriteUInt16BigEndian(p[1..], a.Along);
@@ -79,6 +82,7 @@ public static class FrameWriter
         ScreenInfo => (MessageType.ScreenInfo, 5),
         EdgeHit => (MessageType.EdgeHit, 3),
         SetPhoneEdge => (MessageType.SetPhoneEdge, 1),
+        SetPhoneTurn => (MessageType.SetPhoneTurn, 1),
         EnterAt => (MessageType.EnterAt, 3),
         ClipboardChunk c when c.Data.Length <= ClipboardChunk.MaxData => (MessageType.ClipboardChunk, 1 + c.Data.Length),
         ClipboardChunk => throw new ArgumentException($"Clipboard chunk over {ClipboardChunk.MaxData} bytes.", nameof(message)),

@@ -47,8 +47,9 @@ public class PhoneLayoutTests
     [Fact]
     public void Snap_PicksNearestSide()
     {
-        var placement = PhoneLayout.Snap([Primary], 960, 1150);
-        Assert.Equal(new PhonePlacement(Primary.Device, ScreenSide.Bottom, 0.5), placement);
+        var placement = PhoneLayout.Snap([Primary], 960, 1150)!;
+        // (How it lies there is the Snap_*Close*/Snap_*Pulled* tests' business.)
+        Assert.Equal((Primary.Device, ScreenSide.Bottom, 0.5), (placement.Monitor, placement.Side, placement.Center));
     }
 
     [Fact]
@@ -132,5 +133,68 @@ public class PhoneLayoutTests
         // must watch its top edge, not its right edge.
         var saved = new PhonePlacement(@"\\.\DISPLAY7", ScreenSide.Left, 0.5);
         Assert.Equal(ScreenSide.Top, PhoneLayout.PhoneEdge([Primary], saved));
+    }
+
+    // --- how the phone lies: dragged close to the monitor it lies along the side, pulled away it stands across ---
+
+    [Theory]
+    [InlineData(ScreenSide.Bottom, 0, false)]
+    [InlineData(ScreenSide.Bottom, 1, true)]
+    [InlineData(ScreenSide.Top, 3, true)]
+    [InlineData(ScreenSide.Right, 0, true)]
+    [InlineData(ScreenSide.Left, 1, false)]
+    public void LiesAlong_TheLongSideRunsAlongTheMonitorSide(ScreenSide side, int turn, bool along) =>
+        Assert.Equal(along, PhoneLayout.LiesAlong(side, turn));
+
+    private static PhonePlacement? DropBelow(double depth, int turn) =>
+        PhoneLayout.Snap([Primary], 960, 1080 + depth * 1080, turn);
+
+    [Fact]
+    public void Snap_CloseUnderTheMonitor_LaysThePhoneAlong()
+    {
+        Assert.Equal(1, DropBelow(0.05, turn: 0)?.Turn);
+        Assert.Equal(3, DropBelow(0.05, turn: 2)?.Turn); // an upside-down phone turns the matching way
+    }
+
+    [Fact]
+    public void Snap_PulledAwayFromTheMonitor_StandsThePhoneUp()
+    {
+        Assert.Equal(0, DropBelow(0.30, turn: 1)?.Turn);
+        Assert.Equal(2, DropBelow(0.30, turn: 3)?.Turn);
+    }
+
+    [Fact]
+    public void Snap_AlreadyTheRightShape_KeepsWhichWayTheTopPoints()
+    {
+        Assert.Equal(3, DropBelow(0.05, turn: 3)?.Turn);
+        Assert.Equal(2, DropBelow(0.30, turn: 2)?.Turn);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void Snap_BetweenTheTwo_KeepsTheShape(int turn) =>
+        Assert.Equal(turn, DropBelow((PhoneLayout.AlongUpTo + PhoneLayout.AcrossFrom) / 2, turn)?.Turn);
+
+    [Fact]
+    public void Snap_SameDistanceMeansTheSameOnEverySide()
+    {
+        // 0.3 of the monitor's height out: across, whether below the wide monitor or beside it.
+        Assert.Equal(0, DropBelow(0.30, turn: 1)?.Turn);
+        Assert.Equal(1, PhoneLayout.Snap([Primary], 1920 + 0.30 * 1080, 540, turn: 0)?.Turn);
+    }
+
+    [Fact]
+    public void Snap_OnTheMonitorItself_KeepsTheShape() =>
+        Assert.Equal(3, PhoneLayout.Snap([Primary], 960, 1000, turn: 3)?.Turn);
+
+    [Fact]
+    public void Snap_CloseBesideTheMonitor_StandsThePhoneAlongTheSide()
+    {
+        // On the right, lying along the side means upright; across means turned.
+        var close = PhoneLayout.Snap([Primary], 1920 + 0.05 * 1920, 540, turn: 1);
+        var far = PhoneLayout.Snap([Primary], 1920 + 0.30 * 1920, 540, turn: 0);
+        Assert.Equal((ScreenSide.Right, 0), (close!.Side, close.Turn));
+        Assert.Equal(1, far?.Turn);
     }
 }

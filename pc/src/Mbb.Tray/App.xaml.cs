@@ -248,8 +248,7 @@ public partial class App : Application
             _link = link;
             link.Connect(ForwardPort);
             link.Send(PointerSpeed.FromMultiplier(_settings.PointerSpeed));
-            // The phone returns control through the edge that faces the PC.
-            link.Send(new SetPhoneEdge((byte)PhoneLayout.PhoneEdge(Monitors, _settings.PlacementOrDefault)));
+            SendPlacement(link);
             StartClipboard(link);
 
             StartRouting(link);
@@ -367,9 +366,19 @@ public partial class App : Application
     private void ApplyPlacement()
     {
         if (_router is { } router) router.Zone = CurrentZone();
-        if (_link is { IsConnected: true } link)
-            link.Send(new SetPhoneEdge((byte)PhoneLayout.PhoneEdge(Monitors, _settings.PlacementOrDefault)));
+        if (_link is { IsConnected: true } link) SendPlacement(link);
         StateChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Tells the phone how it lies and which of its sides faces the PC: it returns control through that side, and
+    /// turns mouse moves and that side onto its screen when the phone lies turned.
+    /// </summary>
+    private void SendPlacement(IPhoneLink link)
+    {
+        var placement = _settings.PlacementOrDefault;
+        link.Send(new SetPhoneTurn((byte)(placement.Turn & 3)));
+        link.Send(new SetPhoneEdge((byte)PhoneLayout.PhoneEdge(Monitors, placement)));
     }
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e) =>

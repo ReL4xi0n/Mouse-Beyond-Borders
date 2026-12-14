@@ -14,6 +14,7 @@ public enum MessageType : byte
     ClipboardChunk = 0x09,
     SetPhoneEdge = 0x0A,
     EnterAt = 0x0B,
+    SetPhoneTurn = 0x0C,
     Pong = 0x81,
     ScreenInfo = 0x82,
     EdgeHit = 0x83,
@@ -72,6 +73,13 @@ public sealed record SetPhoneEdge(byte Edge) : Message;
 
 /// <summary>Put the phone cursor on <paramref name="Edge"/> at <paramref name="Along"/> permille (as in <see cref="EdgeHit"/>).</summary>
 public sealed record EnterAt(byte Edge, ushort Along) : Message;
+
+/// <summary>
+/// How the phone lies on the desk, in quarter turns counterclockwise (0 upright, 1 top pointing left, 2 upside
+/// down, 3 top pointing right). <see cref="SetPhoneEdge"/>, <see cref="EnterAt"/>, <see cref="EdgeHit"/> and mouse
+/// moves stay in desk terms; the phone turns them onto its screen.
+/// </summary>
+public sealed record SetPhoneTurn(byte Turn) : Message;
 
 /// <summary>
 /// A piece of clipboard text (UTF-8), sent in either direction. A text longer than <see cref="MaxData"/> bytes

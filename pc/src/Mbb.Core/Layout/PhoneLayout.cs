@@ -41,9 +41,35 @@ public static class PhoneLayout
     public static ScreenSide PhoneEdge(IReadOnlyList<MonitorInfo> monitors, PhonePlacement placement) =>
         Zone(monitors, placement).Side.Opposite();
 
-    /// <summary>The free side nearest to the screen point (x, y), centred on the point's projection; null if none is free.</summary>
-    public static PhonePlacement? Snap(IReadOnlyList<MonitorInfo> monitors, double x, double y)
+    /// <summary>
+    /// The phone as drawn next to a monitor, in fractions of the monitor's shorter side (so it is the same size on
+    /// every side): its long and short sides, and the gap between it and the monitor.
+    /// </summary>
+    public const double PhoneLong = 0.45, PhoneShort = PhoneLong * 0.46, PhoneGap = 0.03;
+
+    /// <summary>
+    /// How far out from the monitor (same unit) a drop lays the phone along the side, and from where on it stands
+    /// across: either side of halfway between the middles of the two drawn shapes. In between, and on the monitor
+    /// itself, the phone keeps its shape, so nudging it along the side never turns it by accident.
+    /// </summary>
+    public const double AlongUpTo = (PhoneGap + (PhoneShort + PhoneLong) / 4) - 0.03,
+        AcrossFrom = (PhoneGap + (PhoneShort + PhoneLong) / 4) + 0.03;
+
+    /// <summary>The unit the phone and the bands are measured in: the monitor's shorter side, in pixels.</summary>
+    public static int PhoneUnit(MonitorInfo monitor) => Math.Min(monitor.Bounds.Width, monitor.Bounds.Height);
+
+    /// <summary>Does the phone's long side run along the monitor side it sits at?</summary>
+    public static bool LiesAlong(ScreenSide side, int turn) => side.IsHorizontal() == (turn % 2 == 1);
+
+    /// <summary>
+    /// The free side nearest to the screen point (x, y), centred on the point's projection; null if none is free.
+    /// Dropped close to the monitor the phone lies along that side, pulled further out it stands across it
+    /// (<see cref="AlongUpTo"/>, <see cref="AcrossFrom"/>), starting from <paramref name="turn"/>.
+    /// </summary>
+    public static PhonePlacement? Snap(IReadOnlyList<MonitorInfo> monitors, double x, double y, int turn = 0)
     {
+        double bestOut = 0;
+        MonitorInfo? bestMonitor = null;
         PhonePlacement? best = null;
         var bestDistance = double.MaxValue;
         foreach (var monitor in monitors)
@@ -59,11 +85,20 @@ public static class PhoneLayout
                 if (distance >= bestDistance) continue;
                 if (!IsFree(monitors, ZoneOn(monitor, side, center))) continue;
                 bestDistance = distance;
-                best = new PhonePlacement(monitor.Device, side, center);
+                best = new PhonePlacement(monitor.Device, side, center, turn);
+                bestMonitor = monitor;
+                bestOut = side is ScreenSide.Bottom or ScreenSide.Right ? across - line : line - across;
             }
         }
-        return best;
+        if (best is null || bestMonitor is null) return best;
+
+        var outward = bestOut / PhoneUnit(bestMonitor);
+        bool? lieAlong = outward <= 0 ? null : outward <= AlongUpTo ? true : outward >= AcrossFrom ? false : null;
+        return lieAlong is null || LiesAlong(best.Side, turn) == lieAlong ? best : best with { Turn = Quarter(turn) };
     }
+
+    /// <summary>The other shape, keeping which way the top points as near as can be: 0 and 1 pair up, so do 2 and 3.</summary>
+    private static int Quarter(int turn) => turn % 2 == 0 ? turn + 1 : turn - 1;
 
     /// <summary>False when another monitor touches the zone's line anywhere inside the zone.</summary>
     public static bool IsFree(IReadOnlyList<MonitorInfo> monitors, EdgeZone zone) =>
