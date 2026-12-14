@@ -15,6 +15,8 @@ public partial class MainWindow : Window
 {
     private readonly App _app;
     private bool _refreshing;
+    /// <summary>Why the last attempt failed; null once connected (or before anything failed).</summary>
+    private string? _lastFailure;
 
     internal MainWindow(App app)
     {
@@ -49,10 +51,14 @@ public partial class MainWindow : Window
             StatusText.Text = text;
             StatusDot.Fill = TryFindResource(brushKey) as Brush ?? SystemColors.GrayTextBrush;
             ReconnectButton.IsEnabled = _app.Status != LinkStatus.Connecting;
-            var detail = _app.Status == LinkStatus.Disconnected ? _app.StatusDetail : null;
-            StatusDetail.Text = detail ?? "";
-            StatusDetail.Visibility = string.IsNullOrEmpty(detail) ? Visibility.Collapsed : Visibility.Visible;
-            ManualPanel.Visibility = _app.Status == LinkStatus.Disconnected ? Visibility.Visible : Visibility.Collapsed;
+            // Background retries flip the status to Connecting for a moment every few seconds. Once an attempt
+            // has failed, keep the reason and the manual panel in place until a connect succeeds, so the
+            // window does not jump and the boxes being typed into do not vanish under the cursor.
+            if (_app.Status == LinkStatus.Disconnected) _lastFailure = _app.StatusDetail ?? "";
+            else if (_app.Status == LinkStatus.Connected) _lastFailure = null;
+            StatusDetail.Text = _lastFailure ?? "";
+            StatusDetail.Visibility = string.IsNullOrEmpty(_lastFailure) ? Visibility.Collapsed : Visibility.Visible;
+            ManualPanel.Visibility = _lastFailure is null ? Visibility.Collapsed : Visibility.Visible;
 
             Layout.Show(_app.Monitors, _app.Placement, phone?.Name ?? "Telefon");
 
