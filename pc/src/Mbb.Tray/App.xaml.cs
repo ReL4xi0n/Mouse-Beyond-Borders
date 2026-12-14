@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
+using Mbb.Core;
 using Mbb.Core.Adb;
 using Mbb.Core.Clipboard;
 using Mbb.Core.Input;
@@ -65,6 +66,7 @@ public partial class App : Application
     public bool IsExiting => _exiting;
 
     private MainWindow? _window;
+    private SingleInstance? _instance;
 
     public void ShowWindow() => (_window ??= new MainWindow(this)).Present();
 
@@ -81,6 +83,16 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        // Launching again (shortcut, Start menu) opens the window of the copy already running.
+        Native.AllowSetForegroundWindow(Native.ASFW_ANY);
+        _instance = SingleInstance.Claim("MouseBeyondBorders", () => Dispatcher.BeginInvoke(ShowWindow));
+        if (_instance is null)
+        {
+            _exiting = true;
+            Shutdown();
+            return;
+        }
+
         // A previous crash may have left the system cursors blank.
         CursorHider.Restore();
         AppDomain.CurrentDomain.ProcessExit += (_, _) => CursorHider.Restore();
@@ -109,7 +121,8 @@ public partial class App : Application
 
         // With no saved address the phone is still found if it is the only one advertising wireless debugging.
         _ = ConnectAsync();
-        if (string.IsNullOrWhiteSpace(_settings.Device)) ShowWindow(); // first run: show what the app is
+        // A person who starts the app wants to see it; "--tray" is for starting quietly with Windows.
+        if (!e.Args.Contains("--tray", StringComparer.OrdinalIgnoreCase)) ShowWindow();
     }
 
     /// <summary>Connect now (start-up, or the menu); on failure keep retrying in the background.</summary>
@@ -358,6 +371,7 @@ public partial class App : Application
         _retry?.Cancel();
         TearDownLink();
         _tray?.Dispose();
+        _instance?.Dispose();
         base.OnExit(e);
     }
 
