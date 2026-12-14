@@ -46,41 +46,69 @@ object MouseCurve {
 }
 
 /**
- * Puts the phone's mouse into a linear, low-gain mode while the PC drives it, and puts the user's own
- * settings back afterwards. The originals go to [stash] first, so a server that was killed before it
- * could restore them still restores the true originals on its next start.
+ * Changes system settings while the PC drives the phone and puts the user's own values back afterwards. The
+ * originals of all [keys] go to [stash] before the first change, so a server that was killed before it could
+ * restore them still restores the true originals on its next start.
  */
-class PointerSettings(private val shell: Shell, private val stash: File) {
-    fun apply() {
-        if (!stash.exists()) {
-            val originals = KEYS.joinToString("\n") { "$it=${get(it)}" }
-            stash.writeText(originals)
-        }
-        put(SPEED, MIN_SPEED)
-        put(ACCELERATION, "0")
+class StashedSettings(private val shell: Shell, private val stash: File, private val keys: List<String>) {
+    fun put(key: String, value: String) {
+        if (!stash.exists()) stash.writeText(keys.joinToString("\n") { "$it=${get(it)}" })
+        shell.run("settings", "put", "system", key, value)
     }
 
     fun restore() {
         if (!stash.exists()) return
         stash.readLines().filter { '=' in it }.forEach { line ->
             val (key, value) = line.split('=', limit = 2)
-            if (value == "null") shell.run("settings", "delete", "system", key) else put(key, value)
+            if (value == "null") shell.run("settings", "delete", "system", key)
+            else shell.run("settings", "put", "system", key, value)
         }
         stash.delete()
     }
 
     private fun get(key: String) = shell.run("settings", "get", "system", key).trim()
+}
 
-    private fun put(key: String, value: String) {
-        shell.run("settings", "put", "system", key, value)
+/** Puts the phone's mouse into a linear, low-gain mode while the PC drives it (see [StashedSettings]). */
+class PointerSettings(shell: Shell, stash: File) {
+    private val settings = StashedSettings(shell, stash, listOf(SPEED, ACCELERATION))
+
+    fun apply() {
+        settings.put(SPEED, MIN_SPEED)
+        settings.put(ACCELERATION, "0")
     }
+
+    fun restore() = settings.restore()
 
     companion object {
         const val SPEED = "pointer_speed"
         const val ACCELERATION = "mouse_pointer_acceleration_enabled"
-        private val KEYS = listOf(SPEED, ACCELERATION)
 
         /** Lowest Android pointer speed: a gain under one pixel per count, so every PC pixel can be matched. */
         const val MIN_SPEED = "-7"
+    }
+}
+
+/**
+ * Turns the phone's screen with the phone when it lies turned on the desk, so the picture and the mouse arrow
+ * stand upright for the user. Android draws the arrow upright on the screen and cannot turn it alone.
+ * [turnTo] takes the turn the PC was told ([SetPhoneTurn], counted like Surface.ROTATION_*): it locks rotation
+ * to that turn, and upright (0) gives back the user's own rotation settings. Apps that hold the screen upright
+ * still do; the mouse follows either way, because the dispatcher reads the screen's live rotation.
+ */
+class ScreenRotation(shell: Shell, stash: File) {
+    private val settings = StashedSettings(shell, stash, listOf(AUTO, USER))
+
+    fun turnTo(turn: Int) {
+        if (turn == 0) return restore()
+        settings.put(AUTO, "0")
+        settings.put(USER, turn.toString())
+    }
+
+    fun restore() = settings.restore()
+
+    private companion object {
+        const val AUTO = "accelerometer_rotation"
+        const val USER = "user_rotation"
     }
 }

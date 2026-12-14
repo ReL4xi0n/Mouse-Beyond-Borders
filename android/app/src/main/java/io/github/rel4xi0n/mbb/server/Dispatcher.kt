@@ -35,6 +35,7 @@ class Dispatcher(
     private val scaler: PointerScaler = PointerScaler(),
     private val display: DisplaySize = DisplaySize { null },
     private val clipboard: (ClipboardChunk) -> Unit = {},
+    private val turnScreen: (Int) -> Unit = {},
     private val wake: () -> Unit,
 ) {
     private val mouseReports = MouseReports()
@@ -52,7 +53,10 @@ class Dispatcher(
                 if (cx != 0 || cy != 0) mouseReports.move(cx, cy).forEach(mouse::send)
             }
             is SetPhoneEdge -> watchedEdge = m.edge
-            is SetPhoneTurn -> bodyTurn = m.turn
+            is SetPhoneTurn -> {
+                bodyTurn = m.turn
+                turnScreen(m.turn)
+            }
             is EnterAt -> enterAt(m.edge, m.along)
             is PointerSpeed -> scaler.speed = (m.permille / 1000.0).coerceIn(MIN_SPEED, MAX_SPEED)
             is MouseButtons -> mouse.send(mouseReports.buttons(m.mask))

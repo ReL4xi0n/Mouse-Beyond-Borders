@@ -32,6 +32,7 @@ object Server {
 
     /** Written by [PointerSettings] before it changes anything; shell can write here. */
     private val POINTER_STASH = java.io.File("/data/local/tmp/mbb-pointer-settings")
+    private val ROTATION_STASH = java.io.File("/data/local/tmp/mbb-rotation-settings")
 
     /** Pixels per count measured on a Galaxy A54 in the tuned mode, for when calibration fails. */
     private const val FALLBACK_PIXELS_PER_COUNT = 0.042
@@ -44,6 +45,8 @@ object Server {
     fun main(args: Array<String>) {
         val pointer = PointerSettings(Shell.SYSTEM, POINTER_STASH)
         pointer.restore() // a previous server may have been killed before it could
+        val rotation = ScreenRotation(Shell.SYSTEM, ROTATION_STASH)
+        rotation.restore()
         val serverSocket = LocalServerSocket(SOCKET_NAME)
         log("listening on @$SOCKET_NAME")
         while (true) {
@@ -84,7 +87,7 @@ object Server {
                     }
                     clipboardSender = clipboardThread
                     phoneClipboard.listen { clipboardThread.execute { sync.onLocal(phoneClipboard.read()) } }
-                    val dispatcher = Dispatcher(mouse, keyboard, cursor, scaler, display, sync::onRemote, ::wakeScreen)
+                    val dispatcher = Dispatcher(mouse, keyboard, cursor, scaler, display, sync::onRemote, rotation::turnTo, ::wakeScreen)
                     serveOnce(client.inputStream, out, dispatcher)
                 } catch (e: Exception) {
                     log("client error: $e")
@@ -96,7 +99,8 @@ object Server {
                     mouse.close()
                     keyboard.close()
                     pointer.restore()
-                    log("client gone, devices removed, pointer settings restored")
+                    rotation.restore()
+                    log("client gone, devices removed, pointer and rotation settings restored")
                 }
             }
         }

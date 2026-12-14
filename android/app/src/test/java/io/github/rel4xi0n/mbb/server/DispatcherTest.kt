@@ -293,6 +293,15 @@ class DispatcherTest {
     }
 
     @Test
+    fun turnedPhone_asksTheScreenToTurnWithIt() {
+        val turns = mutableListOf<Int>()
+        val d = Dispatcher(mouse, keyboard, turnScreen = { turns += it }) { }
+        d.handle(SetPhoneTurn(3))
+        d.handle(SetPhoneTurn(0))
+        assertEquals(listOf(3, 0), turns)
+    }
+
+    @Test
     fun clipboardChunksGoToTheClipboard() {
         val got = mutableListOf<io.github.rel4xi0n.mbb.server.protocol.ClipboardChunk>()
         val d = Dispatcher(mouse, keyboard, clipboard = { got += it }) { }

@@ -55,25 +55,10 @@ $curve
         assertNull(MouseCurve.flatGain(dump("        {inf, 0.204160, 0.000000}"), "Other Mouse"))
     }
 
-    private class FakeShell(val values: MutableMap<String, String>) : Shell {
-        val calls = mutableListOf<List<String>>()
-        override fun run(vararg args: String): String {
-            calls += args.toList()
-            // settings get|put|delete system <key> [value]
-            val key = args[3]
-            return when (args[1]) {
-                "get" -> values[key] ?: "null"
-                "put" -> { values[key] = args[4]; "" }
-                "delete" -> { values.remove(key); "Deleted 1 rows" }
-                else -> error("unexpected ${args.toList()}")
-            }
-        }
-    }
-
     @Test
     fun applySetsLinearLowGainAndRestorePutsOriginalsBack() {
         val values = mutableMapOf("pointer_speed" to "3")
-        val shell = FakeShell(values)
+        val shell = FakeSettingsShell(values)
         val settings = PointerSettings(shell, tmp.root.resolve("stash"))
 
         settings.apply()
@@ -89,9 +74,9 @@ $curve
     fun applyAfterACrashKeepsTheTrueOriginals() {
         val values = mutableMapOf("pointer_speed" to "2", "mouse_pointer_acceleration_enabled" to "1")
         val stash = tmp.root.resolve("stash")
-        PointerSettings(FakeShell(values), stash).apply() // server killed here, never restored
+        PointerSettings(FakeSettingsShell(values), stash).apply() // server killed here, never restored
 
-        val second = PointerSettings(FakeShell(values), stash)
+        val second = PointerSettings(FakeSettingsShell(values), stash)
         second.apply()
         second.restore()
 
@@ -100,7 +85,7 @@ $curve
 
     @Test
     fun restoreWithoutStashDoesNothing() {
-        val shell = FakeShell(mutableMapOf("pointer_speed" to "-7"))
+        val shell = FakeSettingsShell(mutableMapOf("pointer_speed" to "-7"))
         PointerSettings(shell, tmp.root.resolve("stash")).restore()
         assertTrue(shell.calls.isEmpty())
     }
