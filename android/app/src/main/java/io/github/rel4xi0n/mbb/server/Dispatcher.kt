@@ -4,6 +4,7 @@ import io.github.rel4xi0n.mbb.server.hid.HidSink
 import io.github.rel4xi0n.mbb.server.hid.MouseReports
 import io.github.rel4xi0n.mbb.server.hid.keyboardReport
 import io.github.rel4xi0n.mbb.server.protocol.EdgeHit
+import io.github.rel4xi0n.mbb.server.protocol.EnterAt
 import io.github.rel4xi0n.mbb.server.protocol.KeyboardReport
 import io.github.rel4xi0n.mbb.server.protocol.Message
 import io.github.rel4xi0n.mbb.server.protocol.MouseButtons
@@ -11,35 +12,36 @@ import io.github.rel4xi0n.mbb.server.protocol.MouseMove
 import io.github.rel4xi0n.mbb.server.protocol.MouseWheel
 import io.github.rel4xi0n.mbb.server.protocol.PointerSpeed
 import io.github.rel4xi0n.mbb.server.protocol.ReleaseAll
+import io.github.rel4xi0n.mbb.server.protocol.SetPhoneEdge
 import io.github.rel4xi0n.mbb.server.protocol.Wake
 import kotlin.math.roundToInt
 
 /**
  * Turns PC messages into HID reports on the virtual mouse and keyboard.
- * [handle] returns a message for the PC when one is due: an [EdgeHit] when an upward move arrives while
- * the cursor already sits on the top edge (the edge that faces the monitor).
+ * [handle] returns a message for the PC when one is due: an [EdgeHit] when a move pushes out through the
+ * watched edge (the one facing the monitor, set by [SetPhoneEdge]; top until then) while the cursor already
+ * sits on it.
  */
 class Dispatcher(
     private val mouse: HidSink,
     private val keyboard: HidSink,
     private val cursor: CursorLocator = CursorLocator { null },
     private val scaler: PointerScaler = PointerScaler(),
+    private val display: DisplaySize = DisplaySize { null },
     private val wake: () -> Unit,
 ) {
     private val mouseReports = MouseReports()
+    private var watchedEdge = EdgeHit.TOP
 
     fun handle(m: Message): Message? {
         when (m) {
             is MouseMove -> {
-                // Position read before this move lands: "already on the edge and still pushing out".
-                val at = if (m.dy < 0) cursor.position() else null
-                if (at != null && at.y <= 0.5f) {
-                    val along = (at.x / (PROVISIONAL_WIDTH - 1) * 1000).roundToInt().coerceIn(0, 1000)
-                    return EdgeHit(EdgeHit.TOP, along)
-                }
+                edgeHit(m.dx.toInt(), m.dy.toInt())?.let { return it }
                 val (cx, cy) = scaler.scale(m.dx.toInt(), m.dy.toInt())
                 if (cx != 0 || cy != 0) mouseReports.move(cx, cy).forEach(mouse::send)
             }
+            is SetPhoneEdge -> watchedEdge = m.edge
+            is EnterAt -> enterAt(m.edge, m.along)
             is PointerSpeed -> scaler.speed = (m.permille / 1000.0).coerceIn(MIN_SPEED, MAX_SPEED)
             is MouseButtons -> mouse.send(mouseReports.buttons(m.mask))
             is MouseWheel -> mouseReports.wheel(m.vertical, m.horizontal).forEach(mouse::send)
@@ -57,9 +59,52 @@ class Dispatcher(
         keyboard.send(keyboardReport(0, IntArray(6)))
     }
 
+    /**
+     * The return message if this move pushes out through the watched edge. The position is read before the
+     * move lands ("already on the edge and still pushing out"), and only for moves pointing out of that edge.
+     */
+    private fun edgeHit(dx: Int, dy: Int): EdgeHit? {
+        val outward = when (watchedEdge) {
+            EdgeHit.TOP -> dy < 0
+            EdgeHit.BOTTOM -> dy > 0
+            EdgeHit.LEFT -> dx < 0
+            else -> dx > 0
+        }
+        if (!outward) return null
+        val at = cursor.position() ?: return null
+        val (w, h) = size()
+        val onEdge = when (watchedEdge) {
+            EdgeHit.TOP -> at.y <= 0.5f
+            EdgeHit.BOTTOM -> at.y >= h - 1.5f
+            EdgeHit.LEFT -> at.x <= 0.5f
+            else -> at.x >= w - 1.5f
+        }
+        if (!onEdge) return null
+        val horizontal = watchedEdge == EdgeHit.TOP || watchedEdge == EdgeHit.BOTTOM
+        val fraction = if (horizontal) at.x / (w - 1) else at.y / (h - 1)
+        return EdgeHit(watchedEdge, (fraction * 1000).roundToInt().coerceIn(0, 1000))
+    }
+
+    /** Moves the cursor onto [edge] at [along] permille, overshooting outward so the screen clamps it onto the edge. */
+    private fun enterAt(edge: Int, along: Int) {
+        val at = cursor.position() ?: return
+        val (w, h) = size()
+        val f = along.coerceIn(0, 1000) / 1000.0
+        val (tx, ty) = when (edge) {
+            EdgeHit.TOP -> f * (w - 1) to -OVERSHOOT_PX
+            EdgeHit.BOTTOM -> f * (w - 1) to h - 1 + OVERSHOOT_PX
+            EdgeHit.LEFT -> -OVERSHOOT_PX to f * (h - 1)
+            else -> w - 1 + OVERSHOOT_PX to f * (h - 1)
+        }
+        mouseReports.move(scaler.countsFor(tx - at.x), scaler.countsFor(ty - at.y)).forEach(mouse::send)
+    }
+
+    private fun size(): Size = display.current() ?: DEFAULT_SIZE
+
     private companion object {
-        /** Until the live display size arrives (plan task 2). */
-        const val PROVISIONAL_WIDTH = 1080f
+        /** Galaxy A54 portrait; used only if the display size cannot be read at all. */
+        val DEFAULT_SIZE = Size(1080, 2340)
+        const val OVERSHOOT_PX = 20.0
         const val MIN_SPEED = 0.1
         const val MAX_SPEED = 10.0
     }

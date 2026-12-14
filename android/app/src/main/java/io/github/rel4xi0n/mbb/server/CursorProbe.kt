@@ -9,5 +9,6 @@ object CursorProbe {
     fun main(args: Array<String>) {
         val at = InputManagerCursorLocator().position()
         println(if (at == null) "cursor unknown" else "cursor ${at.x} ${at.y}")
+        println("display ${DisplayManagerDisplaySize(null).current()}")
     }
 }

@@ -2,6 +2,8 @@ package io.github.rel4xi0n.mbb.server
 
 import io.github.rel4xi0n.mbb.server.hid.HidSink
 import io.github.rel4xi0n.mbb.server.protocol.EdgeHit
+import io.github.rel4xi0n.mbb.server.protocol.EnterAt
+import io.github.rel4xi0n.mbb.server.protocol.SetPhoneEdge
 import io.github.rel4xi0n.mbb.server.protocol.FrameReader
 import io.github.rel4xi0n.mbb.server.protocol.FrameWriter
 import io.github.rel4xi0n.mbb.server.protocol.KeyboardReport
@@ -36,6 +38,71 @@ class DispatcherTest {
     private var wakes = 0
     private var cursorAt: CursorPos? = CursorPos(540f, 1000f)
     private val dispatcher = Dispatcher(mouse, keyboard, cursor = { cursorAt }) { wakes++ }
+    private var displayIs: Size? = Size(1080, 2340)
+
+    /** A dispatcher watching [edge], on a display whose size the test controls through [displayIs]. */
+    private fun watching(edge: Int, scaler: PointerScaler = PointerScaler()) =
+        Dispatcher(mouse, keyboard, cursor = { cursorAt }, scaler = scaler, display = { displayIs }) { }
+            .also { it.handle(SetPhoneEdge(edge)) }
+
+    private fun x16(r: ByteArray) = ((r[1].toInt() and 0xFF) or (r[2].toInt() shl 8)).toShort().toInt()
+    private fun y16(r: ByteArray) = ((r[3].toInt() and 0xFF) or (r[4].toInt() shl 8)).toShort().toInt()
+
+    @Test
+    fun moveRightAtRightEdgeReportsEdgeHitWithAlong() {
+        cursorAt = CursorPos(1079f, 1170f)
+        assertEquals(EdgeHit(EdgeHit.RIGHT, 500), watching(EdgeHit.RIGHT).handle(MouseMove(4, 0)))
+    }
+
+    @Test
+    fun moveDownAtBottomEdgeReportsEdgeHit() {
+        cursorAt = CursorPos(540f, 2339f)
+        assertEquals(EdgeHit(EdgeHit.BOTTOM, 500), watching(EdgeHit.BOTTOM).handle(MouseMove(0, 3)))
+    }
+
+    @Test
+    fun moveLeftAtLeftEdgeReportsEdgeHit() {
+        cursorAt = CursorPos(0f, 2339f)
+        assertEquals(EdgeHit(EdgeHit.LEFT, 1000), watching(EdgeHit.LEFT).handle(MouseMove(-2, 0)))
+    }
+
+    @Test
+    fun edgeHitUsesLiveDisplaySize() {
+        displayIs = Size(2340, 1080) // the phone was turned to landscape after connecting
+        cursorAt = CursorPos(2339f, 540f)
+        assertEquals(EdgeHit(EdgeHit.RIGHT, 500), watching(EdgeHit.RIGHT).handle(MouseMove(5, 0)))
+    }
+
+    @Test
+    fun movingAlongTheWatchedEdgeIsNotAHit() {
+        cursorAt = CursorPos(540f, 0f)
+        assertNull(watching(EdgeHit.TOP).handle(MouseMove(5, 0)))
+        assertEquals(1, mouse.reports.size)
+    }
+
+    @Test
+    fun otherEdgesDoNotReturn() {
+        cursorAt = CursorPos(540f, 0f)
+        assertNull(watching(EdgeHit.BOTTOM).handle(MouseMove(0, -5)))
+    }
+
+    @Test
+    fun enterAtPutsTheCursorOnThatEdge() {
+        cursorAt = CursorPos(100f, 900f)
+        watching(EdgeHit.TOP, PointerScaler(pixelsPerCount = 0.5)).handle(EnterAt(EdgeHit.TOP, 1000))
+
+        assertEquals(Math.round((1079 - 100) / 0.5).toInt(), mouse.reports.sumOf { x16(it) })
+        assertTrue(mouse.reports.sumOf { y16(it) } <= -(900 / 0.5).toInt()) // overshoot: the screen clamps to y = 0
+    }
+
+    @Test
+    fun enterAtRightEdgeLandsAtThatHeight() {
+        cursorAt = CursorPos(500f, 500f)
+        watching(EdgeHit.LEFT).handle(EnterAt(EdgeHit.RIGHT, 500))
+
+        assertTrue(mouse.reports.sumOf { x16(it) } >= 1079 - 500)
+        assertEquals(Math.round(0.5 * 2339 - 500).toInt(), mouse.reports.sumOf { y16(it) })
+    }
 
     @Test
     fun mouseMoveWritesReport() {

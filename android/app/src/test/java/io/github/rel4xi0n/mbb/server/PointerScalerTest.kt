@@ -31,6 +31,14 @@ class PointerScalerTest {
     }
 
     @Test
+    fun countsForIgnoresSpeedAndTheCarriedRemainder() {
+        val scaler = PointerScaler(pixelsPerCount = 2.0).apply { speed = 3.0 }
+        scaler.scale(1, 0) // leaves a remainder behind
+        assertEquals(50, scaler.countsFor(100.0))
+        assertEquals(-50, scaler.countsFor(-100.0))
+    }
+
+    @Test
     fun fractionsCarryPerAxis() {
         // Half a count per pixel on each axis: two moves of (1, -1) must add up to (1, -1).
         val scaler = PointerScaler(pixelsPerCount = 2.0)

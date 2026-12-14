@@ -51,7 +51,8 @@ object Server {
                     val scaler = PointerScaler(measureGain(mouse, cursor, screen?.width ?: 1080))
                     val out = client.outputStream
                     screen?.let { send(out, it) }
-                    val dispatcher = Dispatcher(mouse, keyboard, cursor, scaler, ::wakeScreen)
+                    val display = DisplayManagerDisplaySize(screen?.let { Size(it.width, it.height) })
+                    val dispatcher = Dispatcher(mouse, keyboard, cursor, scaler, display, ::wakeScreen)
                     serveOnce(client.inputStream, out, dispatcher)
                 } catch (e: Exception) {
                     log("client error: $e")

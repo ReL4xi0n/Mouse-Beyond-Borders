@@ -13,6 +13,9 @@ class PointerScaler(private val pixelsPerCount: Double = 1.0) {
     private var restX = 0.0
     private var restY = 0.0
 
+    /** Counts that move the cursor [pixels] at speed 1, for placing it; the carried remainder is left alone. */
+    fun countsFor(pixels: Double): Int = (pixels / pixelsPerCount).roundToInt()
+
     fun scale(dx: Int, dy: Int): Pair<Int, Int> {
         val x = dx * speed / pixelsPerCount + restX
         val y = dy * speed / pixelsPerCount + restY
