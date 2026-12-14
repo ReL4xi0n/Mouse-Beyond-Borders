@@ -2,7 +2,7 @@ namespace Mbb.Core.Adb;
 
 /// <summary>
 /// A phone adb can reach, as advertised over mDNS. Wireless debugging names look like
-/// adb-&lt;serial&gt;-&lt;random&gt;; the fixed port (<see cref="PhoneFinder.FixedPort"/>) is <paramref name="Fixed"/>.
+/// adb-&lt;serial&gt;-&lt;random&gt;; a phone put in `adb tcpip` mode by hand is <paramref name="Fixed"/>.
 /// </summary>
 public sealed record AdbService(string Name, string Address, bool Fixed = false);
 
@@ -14,20 +14,10 @@ public sealed record PhoneAddress(string Address, string? Serial);
 /// every time wireless debugging comes back on (Wi-Fi off and on, a different network, a reboot). The
 /// pairing survives, so the phone only has to be found again, which mDNS does.
 /// </summary>
-public sealed class PhoneFinder(
-    string adbPath, IProcessRunner runner, Func<TimeSpan, CancellationToken, Task>? delay = null)
+public sealed class PhoneFinder(string adbPath, IProcessRunner runner)
 {
-    /// <summary>
-    /// The port adb is moved to once connected. Unlike wireless debugging, which Android switches off
-    /// whenever Wi-Fi drops or roams to another access point, it stays open until the phone restarts.
-    /// </summary>
-    public const int FixedPort = 5555;
-
     private const string ConnectService = "_adb-tls-connect._tcp";
     private const string FixedService = "_adb._tcp";
-    private const int PinAttempts = 6;
-
-    private readonly Func<TimeSpan, CancellationToken, Task> _delay = delay ?? Task.Delay;
 
     public async Task<PhoneAddress> ConnectAsync(string lastAddress, string? serial, CancellationToken ct = default)
     {
@@ -53,36 +43,6 @@ public sealed class PhoneFinder(
             serial = exit == 0 && output.Trim() is { Length: > 0 } s ? s : null;
         }
         return new PhoneAddress(address, serial);
-    }
-
-    /// <summary>
-    /// Moves adb on the phone to <see cref="FixedPort"/> and connects there, so the link outlives wireless
-    /// debugging being switched off. Returns <paramref name="phone"/> unchanged if it is already there or the
-    /// phone declines; throws if the phone restarted adb but the fixed port never answered (the old
-    /// connection is gone by then, so the caller has to find the phone again).
-    /// </summary>
-    public async Task<PhoneAddress> PinPortAsync(PhoneAddress phone, CancellationToken ct = default)
-    {
-        var host = Host(phone.Address);
-        if (phone.Address == $"{host}:{FixedPort}") return phone;
-
-        var (_, said) = await runner.RunAsync(adbPath, ["-s", phone.Address, "tcpip", FixedPort.ToString()], ct);
-        if (!said.Contains("restarting", StringComparison.OrdinalIgnoreCase)) return phone;
-
-        var adb = new AdbClient(adbPath, runner);
-        var pinned = $"{host}:{FixedPort}";
-        for (var attempt = 1; ; attempt++)
-        {
-            await _delay(TimeSpan.FromSeconds(1), ct); // adbd restarts before it listens again
-            try
-            {
-                await adb.ConnectAsync(pinned, ct);
-                return phone with { Address = pinned };
-            }
-            catch (AdbException) when (attempt < PinAttempts)
-            {
-            }
-        }
     }
 
     /// <summary>Reads `adb mdns services`: one "name  type  ip:port" line per service.</summary>
