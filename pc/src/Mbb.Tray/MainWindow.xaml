@@ -122,7 +122,7 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,16,0"
-                               Text="Cetvel, telefonun yerini monitörün kenarında gerçek boyutuyla gösterir. Telefonu cetvelin önüne koyun ya da cetveli telefonun önüne sürükleyin; imleç tam oradan geçer." />
+                               Text="Cetvel hem monitörde hem telefonda açılır. Telefonu oynatın ya da monitördeki cetveli sürükleyin: iki ekranda aynı sayılar karşı karşıya gelince imleç tam oradan geçer." />
                     <ToggleButton x:Name="RulerButton" AutomationProperties.Name="Cetvel" Grid.Column="1" MinWidth="96" VerticalAlignment="Center" Checked="RulerButton_Changed" Unchecked="RulerButton_Changed">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xED5E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" />

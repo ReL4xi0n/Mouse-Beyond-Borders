@@ -73,6 +73,12 @@ class FrameTest {
     }
 
     @Test
+    fun encodesAndDecodesTheRuler() {
+        roundTrip(ShowRuler(EdgeHit.TOP, -890, 590), 0x00, 0x06, 0x0D, 0x00, 0xFC, 0x86, 0x02, 0x4E)
+        roundTrip(HideRuler, 0x00, 0x01, 0x0E)
+    }
+
+    @Test
     fun encodesAndDecodesEnterAt() {
         roundTrip(EnterAt(EdgeHit.LEFT, 1000), 0x00, 0x04, 0x0B, 0x02, 0x03, 0xE8)
     }

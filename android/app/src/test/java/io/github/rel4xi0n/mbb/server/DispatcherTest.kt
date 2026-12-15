@@ -3,6 +3,8 @@ package io.github.rel4xi0n.mbb.server
 import io.github.rel4xi0n.mbb.server.hid.HidSink
 import io.github.rel4xi0n.mbb.server.protocol.EdgeHit
 import io.github.rel4xi0n.mbb.server.protocol.EnterAt
+import io.github.rel4xi0n.mbb.server.protocol.HideRuler
+import io.github.rel4xi0n.mbb.server.protocol.ShowRuler
 import io.github.rel4xi0n.mbb.server.protocol.SetPhoneEdge
 import io.github.rel4xi0n.mbb.server.protocol.SetPhoneTurn
 import io.github.rel4xi0n.mbb.server.protocol.FrameReader
@@ -299,6 +301,19 @@ class DispatcherTest {
         d.handle(SetPhoneTurn(3))
         d.handle(SetPhoneTurn(0))
         assertEquals(listOf(3, 0), turns)
+    }
+
+    @Test
+    fun theRulerIsShownTheWayThePhoneLies_AndFollowsATurn() {
+        val shown = mutableListOf<Pair<ShowRuler?, Int>>()
+        val d = Dispatcher(mouse, keyboard, ruler = { r, turn -> shown += r to turn }) { }
+        val ruler = ShowRuler(EdgeHit.TOP, -740, 740)
+        d.handle(SetPhoneTurn(3))
+        d.handle(ruler)
+        d.handle(SetPhoneTurn(1))
+        d.handle(HideRuler)
+        d.handle(SetPhoneTurn(0))
+        assertEquals(listOf(ruler to 3, ruler to 1, null to 1), shown)
     }
 
     @Test

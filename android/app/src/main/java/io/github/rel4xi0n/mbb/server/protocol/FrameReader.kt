@@ -60,6 +60,8 @@ class FrameReader(input: InputStream) {
                 MessageType.EDGE_HIT -> EdgeHit(p.get().toInt() and 0xFF, p.short.toInt() and 0xFFFF)
                 MessageType.SET_PHONE_EDGE -> SetPhoneEdge(p.get().toInt() and 0xFF)
                 MessageType.SET_PHONE_TURN -> SetPhoneTurn(p.get().toInt() and 0x03)
+                MessageType.SHOW_RULER -> ShowRuler(p.get().toInt() and 0xFF, p.short.toInt(), p.short.toInt())
+                MessageType.HIDE_RULER -> HideRuler
                 MessageType.ENTER_AT -> EnterAt(p.get().toInt() and 0xFF, p.short.toInt() and 0xFFFF)
                 MessageType.CLIPBOARD_CHUNK -> {
                     val last = (p.get().toInt() and 1) != 0

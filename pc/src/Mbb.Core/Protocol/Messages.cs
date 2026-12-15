@@ -15,6 +15,8 @@ public enum MessageType : byte
     SetPhoneEdge = 0x0A,
     EnterAt = 0x0B,
     SetPhoneTurn = 0x0C,
+    ShowRuler = 0x0D,
+    HideRuler = 0x0E,
     Pong = 0x81,
     ScreenInfo = 0x82,
     EdgeHit = 0x83,
@@ -80,6 +82,14 @@ public sealed record EnterAt(byte Edge, ushort Along) : Message;
 /// moves stay in desk terms; the phone turns them onto its screen.
 /// </summary>
 public sealed record SetPhoneTurn(byte Turn) : Message;
+
+/// <summary>
+/// Draw the monitor's ruler on along the phone's <paramref name="Edge"/>: the edge runs from <paramref name="Start"/>
+/// to <paramref name="End"/> on it, in tenths of a millimetre from the monitor's middle.
+/// </summary>
+public sealed record ShowRuler(byte Edge, short Start, short End) : Message;
+
+public sealed record HideRuler : Message;
 
 /// <summary>
 /// A piece of clipboard text (UTF-8), sent in either direction. A text longer than <see cref="MaxData"/> bytes

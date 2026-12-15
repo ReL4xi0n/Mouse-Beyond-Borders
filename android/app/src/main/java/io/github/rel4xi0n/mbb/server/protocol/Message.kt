@@ -16,6 +16,8 @@ object MessageType {
     const val SET_PHONE_EDGE = 0x0A
     const val ENTER_AT = 0x0B
     const val SET_PHONE_TURN = 0x0C
+    const val SHOW_RULER = 0x0D
+    const val HIDE_RULER = 0x0E
     const val PONG = 0x81
     const val SCREEN_INFO = 0x82
     const val EDGE_HIT = 0x83
@@ -73,6 +75,14 @@ data class SetPhoneEdge(val edge: Int) : Message
  * down, 3 top pointing right). [SetPhoneEdge], [EnterAt], [EdgeHit] and mouse moves are all in desk terms.
  */
 data class SetPhoneTurn(val turn: Int) : Message
+
+/**
+ * Draw the monitor's ruler on along the phone's [edge] (desk terms): the edge runs from [start] to [end] on it, in
+ * tenths of a millimetre from the monitor's middle.
+ */
+data class ShowRuler(val edge: Int, val start: Int, val end: Int) : Message
+
+data object HideRuler : Message
 
 /** A piece of UTF-8 clipboard text, either direction; [last] completes the text. */
 class ClipboardChunk(val last: Boolean, val data: ByteArray) : Message {

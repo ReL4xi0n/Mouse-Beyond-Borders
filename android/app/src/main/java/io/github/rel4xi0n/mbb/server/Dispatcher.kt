@@ -6,6 +6,7 @@ import io.github.rel4xi0n.mbb.server.hid.keyboardReport
 import io.github.rel4xi0n.mbb.server.protocol.ClipboardChunk
 import io.github.rel4xi0n.mbb.server.protocol.EdgeHit
 import io.github.rel4xi0n.mbb.server.protocol.EnterAt
+import io.github.rel4xi0n.mbb.server.protocol.HideRuler
 import io.github.rel4xi0n.mbb.server.protocol.KeyboardReport
 import io.github.rel4xi0n.mbb.server.protocol.Message
 import io.github.rel4xi0n.mbb.server.protocol.MouseButtons
@@ -15,6 +16,7 @@ import io.github.rel4xi0n.mbb.server.protocol.PointerSpeed
 import io.github.rel4xi0n.mbb.server.protocol.ReleaseAll
 import io.github.rel4xi0n.mbb.server.protocol.SetPhoneEdge
 import io.github.rel4xi0n.mbb.server.protocol.SetPhoneTurn
+import io.github.rel4xi0n.mbb.server.protocol.ShowRuler
 import io.github.rel4xi0n.mbb.server.protocol.Wake
 import kotlin.math.roundToInt
 
@@ -36,11 +38,13 @@ class Dispatcher(
     private val display: DisplaySize = DisplaySize { null },
     private val clipboard: (ClipboardChunk) -> Unit = {},
     private val turnScreen: (Int) -> Unit = {},
+    private val ruler: (ShowRuler?, Int) -> Unit = { _, _ -> },
     private val wake: () -> Unit,
 ) {
     private val mouseReports = MouseReports()
     private var watchedEdge = EdgeHit.TOP // desk terms
     private var bodyTurn = 0
+    private var shownRuler: ShowRuler? = null
 
     fun handle(m: Message): Message? {
         when (m) {
@@ -56,6 +60,15 @@ class Dispatcher(
             is SetPhoneTurn -> {
                 bodyTurn = m.turn
                 turnScreen(m.turn)
+                shownRuler?.let { ruler(it, bodyTurn) }
+            }
+            is ShowRuler -> {
+                shownRuler = m
+                ruler(m, bodyTurn)
+            }
+            HideRuler -> {
+                shownRuler = null
+                ruler(null, bodyTurn)
             }
             is EnterAt -> enterAt(m.edge, m.along)
             is PointerSpeed -> scaler.speed = (m.permille / 1000.0).coerceIn(MIN_SPEED, MAX_SPEED)

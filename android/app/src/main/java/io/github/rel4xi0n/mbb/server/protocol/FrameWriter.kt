@@ -18,6 +18,8 @@ object FrameWriter {
             is EdgeHit -> MessageType.EDGE_HIT to 3
             is SetPhoneEdge -> MessageType.SET_PHONE_EDGE to 1
             is SetPhoneTurn -> MessageType.SET_PHONE_TURN to 1
+            is ShowRuler -> MessageType.SHOW_RULER to 5
+            HideRuler -> MessageType.HIDE_RULER to 0
             is EnterAt -> MessageType.ENTER_AT to 3
             is ClipboardChunk -> {
                 require(m.data.size <= ClipboardChunk.MAX_DATA) { "clipboard chunk over ${ClipboardChunk.MAX_DATA} bytes" }
@@ -42,9 +44,10 @@ object FrameWriter {
             is EdgeHit -> b.put(m.edge.toByte()).putShort(m.along.toShort())
             is SetPhoneEdge -> b.put(m.edge.toByte())
             is SetPhoneTurn -> b.put(m.turn.toByte())
+            is ShowRuler -> b.put(m.edge.toByte()).putShort(m.start.toShort()).putShort(m.end.toShort())
             is EnterAt -> b.put(m.edge.toByte()).putShort(m.along.toShort())
             is ClipboardChunk -> b.put(if (m.last) 1 else 0).put(m.data)
-            ReleaseAll, Wake -> Unit
+            ReleaseAll, Wake, HideRuler -> Unit
         }
         return b.array()
     }

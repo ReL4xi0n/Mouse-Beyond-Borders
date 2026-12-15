@@ -20,7 +20,8 @@ Status: early development. See `docs/superpowers/specs/` for the design and `doc
 5. Drag the phone in the window to the monitor side you want, then push the cursor through that side.
    `Ctrl+Alt+Home` always returns to the PC.
 6. To make the cursor cross exactly where the phone is, press **Cetvel** (ruler). The phone appears at its real size
-   on the monitor's edge, with a line through its middle: put the phone in front of it, or drag it to the phone.
+   on the monitor's edge, and the phone's screen shows the same centimetres: move the phone, or drag the ruler on
+   the monitor, until the same numbers face each other.
    Drag an end to change the length; double-click to go back to the phone's own size.
 
 Nothing is installed on the phone: the app copies its phone part to a temporary folder and runs it from there.

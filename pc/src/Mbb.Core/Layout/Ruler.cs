@@ -1,4 +1,5 @@
 using Mbb.Core.Input;
+using Mbb.Core.Protocol;
 
 namespace Mbb.Core.Layout;
 
@@ -50,6 +51,20 @@ public static class Ruler
         if (PhoneLayout.MonitorOf(monitors, zone) is not { } monitor) return 0;
         var (start, length, _) = PhoneLayout.Geometry(monitor.Bounds, zone.Side);
         return (Middle(zone) - start - length / 2.0) / monitor.PxPerMm(zone.Side);
+    }
+
+    /// <summary>
+    /// The same ruler for the phone's screen: which stretch of the monitor's scale its edge faces. With the same
+    /// numbers opposite each other on both screens, the phone is where the pointer crosses.
+    /// </summary>
+    public static ShowRuler? ForPhone(IReadOnlyList<MonitorInfo> monitors, PhonePlacement placement)
+    {
+        var zone = PhoneLayout.Zone(monitors, placement);
+        if (PhoneLayout.MonitorOf(monitors, zone) is not { } monitor) return null;
+        var (start, length, _) = PhoneLayout.Geometry(monitor.Bounds, zone.Side);
+        short Tenths(int at) => (short)Math.Clamp(
+            Math.Round((at - start - length / 2.0) / monitor.PxPerMm(zone.Side) * 10), short.MinValue, short.MaxValue);
+        return new ShowRuler((byte)zone.Side.Opposite(), Tenths(zone.From), Tenths(zone.To));
     }
 
     private static double Middle(EdgeZone zone) => (zone.From + zone.To) / 2.0;

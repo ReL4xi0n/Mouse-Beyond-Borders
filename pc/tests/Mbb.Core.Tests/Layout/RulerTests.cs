@@ -1,5 +1,6 @@
 using Mbb.Core.Input;
 using Mbb.Core.Layout;
+using Mbb.Core.Protocol;
 
 namespace Mbb.Core.Tests.Layout;
 
@@ -95,6 +96,16 @@ public class RulerTests
     {
         Assert.Equal(Ruler.MinMm, Ruler.Resize([Primary], Under(), false, 100).Size!.Long);
         Assert.Equal(1920, Zone(Ruler.Resize([Primary], Under(), false, 5000)).To);
+    }
+
+    [Fact]
+    public void ForPhone_IsTheStretchOfTheMonitorsScaleThePhoneFaces()
+    {
+        // 150 mm around the middle; the phone's top faces the monitor's bottom.
+        Assert.Equal(new ShowRuler(EdgeHit.Top, -750, 750), Ruler.ForPhone([Primary], Under()));
+        Assert.Equal(new ShowRuler(EdgeHit.Top, -1230, 270), Ruler.ForPhone([Primary], Under(0.4)));
+        Assert.Equal(new ShowRuler(EdgeHit.Left, -350, 350),
+            Ruler.ForPhone([Primary], Under() with { Side = ScreenSide.Right }));
     }
 
     [Fact]

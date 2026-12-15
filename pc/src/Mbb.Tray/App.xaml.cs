@@ -134,6 +134,7 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += (_, _) => CursorHider.Restore();
         DispatcherUnhandledException += (_, _) => CursorHider.Restore();
 
+        _keepPhoneAwake.Tick += (_, _) => WakePhone();
         _settings = LoadSettings();
         Monitors = Mbb.Tray.Monitors.Current();
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
@@ -250,6 +251,7 @@ public partial class App : Application
             link.Connect(ForwardPort);
             link.Send(PointerSpeed.FromMultiplier(_settings.PointerSpeed));
             SendPlacement(link);
+            ShowRulerOnPhone();
             StartClipboard(link);
 
             StartRouting(link);
@@ -391,7 +393,27 @@ public partial class App : Application
     {
         _settings = _settings with { Placement = placement };
         if (_router is { } router) router.Zone = CurrentZone();
+        ShowRulerOnPhone();
         StateChanged?.Invoke();
+    }
+
+    private (IPhoneLink, ShowRuler)? _sentRuler;
+
+    /// <summary>Draws the phone's half of the ruler, if it is open and the phone does not show it like this already.</summary>
+    private void ShowRulerOnPhone()
+    {
+        if (_ruler is null || _link is not { IsConnected: true } link) return;
+        if (Ruler.ForPhone(Monitors, Placement) is not { } ruler || _sentRuler == (link, ruler)) return;
+        _sentRuler = (link, ruler);
+        link.Send(ruler);
+    }
+
+    /// <summary>Keeps the phone's screen on while its half of the ruler is being looked at.</summary>
+    private readonly System.Windows.Threading.DispatcherTimer _keepPhoneAwake = new() { Interval = TimeSpan.FromSeconds(10) };
+
+    private void WakePhone()
+    {
+        if (_link is { IsConnected: true } link) link.Send(new Wake());
     }
 
     private EdgeRuler? _ruler;
@@ -410,6 +432,9 @@ public partial class App : Application
         if (_ruler is not null || Monitors.Count == 0) return;
         if (Placement.Size is null) SetPlacement(Placement with { Size = KnownPhoneSize });
         _ruler = new EdgeRuler(this);
+        WakePhone();
+        ShowRulerOnPhone();
+        _keepPhoneAwake.Start();
         StateChanged?.Invoke();
     }
 
@@ -418,6 +443,9 @@ public partial class App : Application
         if (_ruler is null) return;
         _ruler.Dispose();
         _ruler = null;
+        _keepPhoneAwake.Stop();
+        _sentRuler = null;
+        if (_link is { IsConnected: true } link) link.Send(new HideRuler());
         StateChanged?.Invoke();
     }
 
@@ -430,6 +458,7 @@ public partial class App : Application
     {
         if (_router is { } router) router.Zone = CurrentZone();
         if (_link is { IsConnected: true } link) SendPlacement(link);
+        ShowRulerOnPhone();
         StateChanged?.Invoke();
     }
 

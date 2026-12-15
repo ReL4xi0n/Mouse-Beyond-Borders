@@ -14,11 +14,13 @@ namespace Mbb.Tray;
 /// <summary>
 /// The ruler on the real screen: a centimetre scale along the monitor side the phone is at, a plate as long as the
 /// phone where the pointer crosses, and a line through the phone's middle across the whole monitor. The user puts
-/// the phone in front of the plate, or drags the plate to the phone. Only the plate takes clicks.
+/// the phone in front of the plate, or drags the plate to the phone. The phone shows the same stretch of the scale
+/// along its own edge (<see cref="Ruler.ForPhone"/>), so the two fit when the same numbers face each other. Only
+/// the plate takes clicks.
 /// </summary>
 internal sealed class EdgeRuler : IDisposable
 {
-    private const double ScaleDepth = 30, PlateDepth = 76, LineWidth = 3; // WPF units
+    private const double ScaleDepth = 30, PlateDepth = 88, LineWidth = 3; // WPF units
 
     private readonly App _app;
     private readonly ScaleView _scaleView = new();
@@ -97,7 +99,7 @@ internal sealed class EdgeRuler : IDisposable
     private abstract class SideView : FrameworkElement
     {
         protected static readonly Brush Sky = Frozen(0xFF, 0x4C, 0xC2, 0xFF), Navy = Frozen(0xFF, 0x10, 0x1A, 0x33),
-            Shade = Frozen(0xD8, 0x18, 0x1C, 0x26), Light = Frozen(0xFF, 0xF4, 0xF7, 0xFB);
+            Shade = Frozen(0xD8, 0x18, 0x1C, 0x26), Orange = Frozen(0xFF, 0xFF, 0x7A, 0x00), Light = Frozen(0xFF, 0xF4, 0xF7, 0xFB);
 
         protected ScreenSide Side { get; set; } = ScreenSide.Bottom;
         protected double Along => Side.IsHorizontal() ? ActualWidth : ActualHeight;
@@ -116,6 +118,15 @@ internal sealed class EdgeRuler : IDisposable
         }
 
         protected abstract void Draw(DrawingContext dc);
+
+        /// <summary>A number around (u, d), upright on every side.</summary>
+        protected void Number(DrawingContext dc, int n, double u, double d, double size, Brush brush, bool bold = false)
+        {
+            var text = Text(n.ToString(CultureInfo.CurrentCulture), size, brush, bold);
+            if (!Side.IsHorizontal()) dc.PushTransform(new RotateTransform(90, u, d));
+            dc.DrawText(text, new Point(u - text.Width / 2, d - text.Height / 2));
+            if (!Side.IsHorizontal()) dc.Pop();
+        }
 
         protected FormattedText Text(string s, double size, Brush brush, bool bold = false) =>
             new(s, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
@@ -156,11 +167,9 @@ internal sealed class EdgeRuler : IDisposable
                 foreach (var sign in half == 0 ? [1] : new[] { -1, 1 })
                 {
                     var u = Along / 2 + sign * half * 5 * perMm;
-                    dc.DrawLine(half == 0 ? new Pen(Sky, 2) : pen, new Point(u, EdgeAt), new Point(u, FromEdge(length)));
+                    dc.DrawLine(half == 0 ? new Pen(Orange, 3) : pen, new Point(u, EdgeAt), new Point(u, FromEdge(length)));
                     if (!whole || cm % 5 != 0 || cm == 0) continue;
-                    var number = Text(cm.ToString(CultureInfo.CurrentCulture), 11, Light);
-                    if (u - number.Width / 2 < 2 || u + number.Width / 2 > Along - 2) continue;
-                    dc.DrawText(number, new Point(u - number.Width / 2, FromEdge(19) - number.Height / 2));
+                    if (u > 8 && u < Along - 8) Number(dc, cm, u, FromEdge(19), 11, Light);
                 }
             }
         }
@@ -212,9 +221,10 @@ internal sealed class EdgeRuler : IDisposable
                 foreach (var du in new[] { -2.0, 2.0 })
                     dc.DrawLine(new Pen(Sky, 1.5), new Point(u + Grip / 2 + du, Depth / 2 - 8), new Point(u + Grip / 2 + du, Depth / 2 + 8));
             }
+            Scale(dc);
             // The middle, with an arrow onto the phone.
             var mid = Along / 2;
-            dc.DrawLine(new Pen(Navy, 2), new Point(mid, 0), new Point(mid, Depth));
+            dc.DrawLine(new Pen(Navy, 2), new Point(mid, FromEdge(ScaleDepth + 4)), new Point(mid, FromEdge(Depth)));
             var arrow = new StreamGeometry();
             using (var g = arrow.Open())
             {
@@ -246,9 +256,27 @@ internal sealed class EdgeRuler : IDisposable
                     t.Trimming = TextTrimming.CharacterEllipsis;
                 }
                 (a.MaxTextWidth, b.MaxTextWidth) = (u > mid ? Math.Max(20, max - CloseSize) : max, max);
-                var top = (Depth - a.Height - b.Height) / 2;
+                var top = FromEdge((Depth + ScaleDepth) / 2) - (a.Height + b.Height) / 2;
                 dc.DrawText(a, new Point(u, top));
                 dc.DrawText(b, new Point(u, top + a.Height));
+            }
+        }
+
+        /// <summary>The same marks the phone shows on its side of the gap: every 5 mm, each centimetre numbered.</summary>
+        private void Scale(DrawingContext dc)
+        {
+            if (Ruler.ForPhone(_app.Monitors, _app.Placement) is not { } r || r.End <= r.Start) return;
+            var (start, end) = (r.Start / 10.0, r.End / 10.0);
+            for (var half = (int)Math.Ceiling(start / 5); half * 5 <= end; half++)
+            {
+                var part = (half * 5 - start) / (end - start);
+                var u = (Side.IsHorizontal() ? part : 1 - part) * Along; // u runs upwards on the left and right sides
+                var whole = half % 2 == 0;
+                if (half == 0) dc.DrawLine(new Pen(Orange, 3), new Point(u, EdgeAt), new Point(u, FromEdge(ScaleDepth)));
+                if (half == 0 || u < Grip || u > Along - Grip) continue;
+                dc.DrawLine(new Pen(Navy, 1.5), new Point(u, EdgeAt), new Point(u, FromEdge(whole ? 12 : 6)));
+                if (whole && u > Grip + 6 && u < Along - Grip - 6)
+                    Number(dc, Math.Abs(half / 2), u, FromEdge(22), 13, Navy, bold: true);
             }
         }
 
