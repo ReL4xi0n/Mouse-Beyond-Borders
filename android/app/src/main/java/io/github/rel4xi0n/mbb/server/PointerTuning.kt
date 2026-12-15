@@ -66,7 +66,7 @@ class StashedSettings(private val shell: Shell, private val stash: File, private
         stash.delete()
     }
 
-    private fun get(key: String) = shell.run("settings", "get", "system", key).trim()
+    fun get(key: String) = shell.run("settings", "get", "system", key).trim()
 }
 
 /** Puts the phone's mouse into a linear, low-gain mode while the PC drives it (see [StashedSettings]). */
@@ -99,16 +99,66 @@ class PointerSettings(shell: Shell, stash: File) {
 class ScreenRotation(shell: Shell, stash: File) {
     private val settings = StashedSettings(shell, stash, listOf(AUTO, USER))
 
+    /** The turn the screen is kept in; 0 while the user's own settings are in charge. */
+    @Volatile
+    var turn = 0
+        private set
+
+    @Synchronized
     fun turnTo(turn: Int) {
         if (turn == 0) return restore()
+        this.turn = turn
         settings.put(AUTO, "0")
         settings.put(USER, turn.toString())
     }
 
-    fun restore() = settings.restore()
+    /** Puts the lock back if something moved it, unless the user switched auto-rotate on. See [RotationKeeper]. */
+    @Synchronized
+    fun keep() {
+        if (turn == 0 || settings.get(AUTO) != "0" || settings.get(USER) == turn.toString()) return
+        settings.put(USER, turn.toString())
+    }
+
+    @Synchronized
+    fun restore() {
+        turn = 0
+        settings.restore()
+    }
 
     private companion object {
         const val AUTO = "accelerometer_rotation"
         const val USER = "user_rotation"
+    }
+}
+
+/**
+ * Keeps a lying phone's screen turned. When an app that only works upright turns the screen back, Android's own
+ * navigation bar moves the rotation lock to upright with it (RotationButtonController), so leaving the app would
+ * not turn the screen again. The lock is therefore checked a moment after every turn of the screen, and now and
+ * then while the screen is not turned as it should be. Putting it back changes nothing while that app is open.
+ * Reading a setting starts a process, so nothing is read while the screen is as it should be.
+ */
+class RotationKeeper(private val display: DisplaySize, private val rotation: ScreenRotation) {
+    private var last: Int? = null
+    private var due = emptyList<Long>()
+    private var nextSlow = 0L
+
+    /** Call a few times a second. */
+    fun step(nowMs: Long) {
+        val now = display.current()?.rotation ?: return
+        if (last != null && now != last) due = CHECKS_MS.map { nowMs + it }
+        last = now
+        if (now == rotation.turn) nextSlow = nowMs + SLOW_MS
+        if (nowMs < nextSlow && due.none { it <= nowMs }) return
+        nextSlow = nowMs + SLOW_MS
+        due = due.filter { it > nowMs }
+        rotation.keep()
+    }
+
+    companion object {
+        /** Android rewrites the lock shortly after the turn; the second look is for a slow phone. */
+        val CHECKS_MS = listOf(500L, 2000L)
+        const val SLOW_MS = 10_000L
+        const val STEP_MS = 250L
     }
 }

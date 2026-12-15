@@ -62,6 +62,7 @@ object Server {
                     val out = client.outputStream
                     screen?.let { send(out, it) }
                     val display = DisplayManagerDisplaySize(screen?.let { Size(it.width, it.height) })
+                    keeper = keepRotation(RotationKeeper(display, rotation))
                     val phoneClipboard = ShellClipboard(::log)
                     var outgoing = 0
                     val sync = ClipboardSync(
@@ -99,6 +100,8 @@ object Server {
                     mouse.close()
                     keyboard.close()
                     pointer.restore()
+                    keeper?.interrupt()
+                    keeper = null
                     rotation.restore()
                     log("client gone, devices removed, pointer and rotation settings restored")
                 }
@@ -175,6 +178,21 @@ object Server {
     }
 
     private fun fitsShort(v: Int) = v in Short.MIN_VALUE..Short.MAX_VALUE
+
+    private var keeper: Thread? = null
+
+    private fun keepRotation(keeper: RotationKeeper) = Thread({
+        try {
+            while (true) {
+                Thread.sleep(RotationKeeper.STEP_MS)
+                keeper.step(android.os.SystemClock.uptimeMillis())
+            }
+        } catch (_: InterruptedException) {
+            // the client is gone
+        } catch (e: Exception) {
+            log("rotation keeper stopped: $e")
+        }
+    }, "mbb-rotation").apply { isDaemon = true; start() }
 
     private var clipboard: ShellClipboard? = null
     private var clipboardSender: java.util.concurrent.ExecutorService? = null
