@@ -12,6 +12,7 @@ namespace Mbb.Tray.Hooks;
 internal sealed class LowLevelHooks : IDisposable
 {
     private readonly InputRouter _router;
+    private readonly PinnedPointer _pin;
     private readonly Native.HookProc _mouseProc;   // kept in fields so the GC never collects them
     private readonly Native.HookProc _keyboardProc;
     private readonly Thread _thread;
@@ -23,6 +24,7 @@ internal sealed class LowLevelHooks : IDisposable
     {
         _router = router;
         LockPoint = lockPoint;
+        _pin = new PinnedPointer(lockPoint.X, lockPoint.Y);
         _mouseProc = MouseProc;
         _keyboardProc = KeyboardProc;
         _thread = new Thread(Run) { IsBackground = true, Name = "mbb-hooks" };
@@ -79,11 +81,17 @@ internal sealed class LowLevelHooks : IDisposable
     private bool HandleMove(Native.POINT pt)
     {
         if (_router.Mode == RouterMode.Phone)
+        {
+            _pin.Pin();
             return _router.HandleMouseMove(pt.X, pt.Y, pt.X - LockPoint.X, pt.Y - LockPoint.Y);
+        }
 
         // PC mode: the hook sees the new position before the cursor moves there.
         Native.GetCursorPos(out var current);
-        return _router.HandleMouseMove(pt.X, pt.Y, pt.X - current.X, pt.Y - current.Y);
+        if (_pin.IsStale(pt.X, pt.Y, current.X, current.Y, Environment.TickCount64)) return true;
+        var entered = _router.HandleMouseMove(pt.X, pt.Y, pt.X - current.X, pt.Y - current.Y);
+        if (entered) _pin.Pin(); // control may be back before the next move
+        return entered;
     }
 
     private static int XButtonBit(uint mouseData) => (mouseData >> 16) == 1 ? 0b01000 : 0b10000; // back / forward

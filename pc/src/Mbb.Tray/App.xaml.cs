@@ -294,11 +294,23 @@ public partial class App : Application
         ushort lastEntryAlong = 500;
 
         var router = new InputRouter(link, CurrentZone());
+        var switching = new object();
         router.ModeChanged += mode =>
+        {
+            // Entering runs on the hook thread, coming back on the link's: one at a time, and one that was
+            // overtaken does nothing, or a quick there-and-back would leave the cursor parked and hidden.
+            lock (switching)
+            {
+                if (router.Mode == mode) OnModeChanged(mode);
+            }
+        };
+
+        void OnModeChanged(RouterMode mode)
         {
             var zone = router.Zone;
             if (mode == RouterMode.Phone)
             {
+                lock (_returnGate) _returnPoint = null;
                 Native.GetCursorPos(out var at);
                 lastEntryAlong = zone.AlongPermille(at.X, at.Y);
                 Native.SetCursorPos(lockPoint.X, lockPoint.Y);
@@ -306,14 +318,14 @@ public partial class App : Application
             }
             else
             {
-                CursorHider.Restore();
                 (int X, int Y)? back;
                 lock (_returnGate) { back = _returnPoint; _returnPoint = null; }
                 // Come back a little inside the edge, so the next tiny move does not re-enter the phone.
                 var (x, y) = back ?? zone.PointAt(lastEntryAlong, inset: ReturnInset);
                 Native.SetCursorPos(x, y);
+                CursorHider.Restore(); // last, so it is never seen at the parked point
             }
-        };
+        }
         _router = router;
         _hooks = new LowLevelHooks(router, lockPoint);
     }
