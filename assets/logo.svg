@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Mouse Beyond Borders">
+  <defs>
+    <linearGradient id="pc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22345C"/><stop offset="1" stop-color="#101A33"/></linearGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7AD6FF"/><stop offset="1" stop-color="#35A8F0"/></linearGradient>
+    <clipPath id="phone"><path d="M134,32 H186 A22,22 0 0 1 208,54 V202 A22,22 0 0 1 186,224 H134 A22,22 0 0 1 112,202 V54 A22,22 0 0 1 134,32 Z"/></clipPath>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#pc)"/>
+  <path d="M134,32 H186 A22,22 0 0 1 208,54 V202 A22,22 0 0 1 186,224 H134 A22,22 0 0 1 112,202 V54 A22,22 0 0 1 134,32 Z" fill="url(#screen)"/>
+  <circle cx="160" cy="50" r="5.5" fill="#101A33"/>
+  <path d="M58,64 L58,184 L86,158 L105,202 L128,192 L109,149 L148,149 Z" fill="#FFF" stroke="#FFF" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M58,64 L58,184 L86,158 L105,202 L128,192 L109,149 L148,149 Z" fill="#101A33" stroke="#101A33" stroke-width="10" stroke-linejoin="round" clip-path="url(#phone)"/>
+</svg>

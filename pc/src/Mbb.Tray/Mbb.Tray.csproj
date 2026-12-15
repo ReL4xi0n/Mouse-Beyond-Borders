@@ -9,6 +9,7 @@
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>app.ico</ApplicationIcon>
     <AssemblyName>MouseBeyondBorders</AssemblyName>
     <RootNamespace>Mbb.Tray</RootNamespace>
     <!-- WPF0001: ThemeMode (the Fluent theme) is still marked experimental. -->
@@ -20,6 +21,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Resource Include="app.ico" />
     <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- WPF and WinForms both define Application etc.; only NotifyIcon is used from WinForms. -->
     <Using Remove="System.Windows.Forms" />

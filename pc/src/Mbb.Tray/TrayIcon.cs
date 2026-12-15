@@ -32,12 +32,19 @@ internal sealed class TrayIcon : IDisposable
 
         _icon = new NotifyIcon
         {
-            Icon = SystemIcons.Application,
+            Icon = LoadIcon(),
             ContextMenuStrip = menu,
             Visible = true,
         };
         _icon.DoubleClick += (_, _) => open();
         SetStatus(LinkStatus.Connecting);
+    }
+
+    /// <summary>The app icon at the size the notification area draws, so Windows does not scale a larger one down.</summary>
+    private static Icon LoadIcon()
+    {
+        using var stream = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/app.ico")).Stream;
+        return new Icon(stream, SystemInformation.SmallIconSize);
     }
 
     private static ToolStripMenuItem SpeedMenu(double current, Action<double> set)
