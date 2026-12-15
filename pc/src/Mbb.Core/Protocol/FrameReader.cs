@@ -46,8 +46,10 @@ public sealed class FrameReader(Stream stream)
                 MessageType.SetPhoneEdge => new SetPhoneEdge(p[0]),
                 MessageType.SetPhoneTurn => new SetPhoneTurn(p[0]),
                 MessageType.ShowRuler => new ShowRuler(
-                    p[0], BinaryPrimitives.ReadInt16BigEndian(p[1..]), BinaryPrimitives.ReadInt16BigEndian(p[3..])),
+                    p[0], BinaryPrimitives.ReadUInt16BigEndian(p[1..]), BinaryPrimitives.ReadUInt16BigEndian(p[3..])),
                 MessageType.HideRuler => new HideRuler(),
+                MessageType.SetGate => new SetGate(
+                    BinaryPrimitives.ReadUInt16BigEndian(p), BinaryPrimitives.ReadUInt16BigEndian(p[2..])),
                 MessageType.EnterAt => new EnterAt(p[0], BinaryPrimitives.ReadUInt16BigEndian(p[1..])),
                 MessageType.ClipboardChunk => new ClipboardChunk((p[0] & 1) != 0, p[1..].ToArray()),
                 _ => null,

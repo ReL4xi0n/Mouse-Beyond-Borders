@@ -62,7 +62,7 @@ object Server {
                     val out = client.outputStream
                     screen?.let { send(out, it) }
                     val display = DisplayManagerDisplaySize(screen?.let { Size(it.width, it.height) })
-                    val phoneRuler = PhoneRuler(display, ::log).also { ruler = it }
+                    val phoneRuler = PhoneRuler(display, cursor, ::log).also { ruler = it }
                     keeper = keepRotation(RotationKeeper(display, rotation))
                     val phoneClipboard = ShellClipboard(::log)
                     var outgoing = 0
@@ -89,7 +89,7 @@ object Server {
                     }
                     clipboardSender = clipboardThread
                     phoneClipboard.listen { clipboardThread.execute { sync.onLocal(phoneClipboard.read()) } }
-                    val dispatcher = Dispatcher(mouse, keyboard, cursor, scaler, display, sync::onRemote, rotation::turnTo, phoneRuler::show, ::wakeScreen)
+                    val dispatcher = Dispatcher(mouse, keyboard, cursor, scaler, display, sync::onRemote, rotation::turnTo, phoneRuler::show, wake = ::wakeScreen)
                     serveOnce(client.inputStream, out, dispatcher)
                 } catch (e: Exception) {
                     log("client error: $e")

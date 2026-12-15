@@ -18,6 +18,7 @@ object MessageType {
     const val SET_PHONE_TURN = 0x0C
     const val SHOW_RULER = 0x0D
     const val HIDE_RULER = 0x0E
+    const val SET_GATE = 0x0F // both directions
     const val PONG = 0x81
     const val SCREEN_INFO = 0x82
     const val EDGE_HIT = 0x83
@@ -77,12 +78,23 @@ data class SetPhoneEdge(val edge: Int) : Message
 data class SetPhoneTurn(val turn: Int) : Message
 
 /**
- * Draw the monitor's ruler on along the phone's [edge] (desk terms): the edge runs from [start] to [end] on it, in
- * tenths of a millimetre from the monitor's middle.
+ * Draw the phone's own ruler along its [edge] (desk terms), which is [lengthTenthMm] tenths of a millimetre long,
+ * with a mark at [marker] permille: where the PC's pointer would come out. While it is shown, the mouse drags the
+ * gate there.
  */
-data class ShowRuler(val edge: Int, val start: Int, val end: Int) : Message
+data class ShowRuler(val edge: Int, val lengthTenthMm: Int, val marker: Int = NO_MARKER) : Message {
+    companion object {
+        const val NO_MARKER = 0xFFFF
+    }
+}
 
 data object HideRuler : Message
+
+/**
+ * The stretch of the watched edge, in permille, through which the cursor comes and goes. From the PC: use it. To the
+ * PC: the user dragged it there.
+ */
+data class SetGate(val from: Int, val to: Int) : Message
 
 /** A piece of UTF-8 clipboard text, either direction; [last] completes the text. */
 class ClipboardChunk(val last: Boolean, val data: ByteArray) : Message {

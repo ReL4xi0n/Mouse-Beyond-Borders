@@ -245,7 +245,9 @@ internal sealed class LayoutCanvas : FrameworkElement
     {
         if (_monitors.Count == 0) return null;
         var screen = ToScreen(p);
-        return PhoneLayout.Snap(_monitors, screen.X, screen.Y, turn, _placement.Size);
+        return PhoneLayout.Snap(_monitors, screen.X, screen.Y, turn, _placement.Size) is { } to
+            ? to with { Gate = _placement.Gate }
+            : null;
     }
 
     private void UpdatePreview(Point p)
@@ -274,7 +276,7 @@ internal sealed class LayoutCanvas : FrameworkElement
         if (side is null || _monitors.Count == 0) return;
         e.Handled = true;
         var monitor = PhoneLayout.MonitorOf(_monitors, PhoneLayout.Zone(_monitors, _placement)) ?? PhoneLayout.Primary(_monitors);
-        var wanted = new PhonePlacement(monitor.Device, side.Value, 0.5, _placement.Turn, _placement.Size);
+        var wanted = _placement with { Monitor = monitor.Device, Side = side.Value, Center = 0.5 };
         if (PhoneLayout.Zone(_monitors, wanted) is var zone && zone.Side == side && PhoneLayout.MonitorOf(_monitors, zone) == monitor)
             Choose(wanted);
     }

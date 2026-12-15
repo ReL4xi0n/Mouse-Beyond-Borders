@@ -19,10 +19,10 @@ Status: early development. See `docs/superpowers/specs/` for the design and `doc
    your network hides it, type the address from the Wireless debugging screen into **Elle bağlan**.
 5. Drag the phone in the window to the monitor side you want, then push the cursor through that side.
    `Ctrl+Alt+Home` always returns to the PC.
-6. To make the cursor cross exactly where the phone is, press **Cetvel** (ruler). The phone appears at its real size
-   on the monitor's edge, and the phone's screen shows the same centimetres: move the phone, or drag the ruler on
-   the monitor, until the same numbers face each other.
-   Drag an end to change the length; double-click to go back to the phone's own size.
+6. To choose exactly where the cursor crosses, press **Cetvel** (ruler). Each screen shows a ruler of its own, in
+   real centimetres, with a blue stretch the cursor crosses: green end to green end, pink end to pink end. Drag it by
+   its middle, or by an end to change its length; double-click to reset it. Set the phone's one on the phone, with
+   the same mouse. While you move along the monitor's ruler, a white line on the phone shows where you would come out.
 
 Nothing is installed on the phone: the app copies its phone part to a temporary folder and runs it from there.
 To have it as an app too, turn on **Telefona uygulama olarak kur** in the window; turning it off removes it.

@@ -135,6 +135,8 @@ public partial class App : Application
         DispatcherUnhandledException += (_, _) => CursorHider.Restore();
 
         _keepPhoneAwake.Tick += (_, _) => WakePhone();
+        _followPointer.Tick += (_, _) => ShowRulerOnPhone();
+        _saveSoon.Tick += (_, _) => { _saveSoon.Stop(); SaveSettings(); };
         _settings = LoadSettings();
         Monitors = Mbb.Tray.Monitors.Current();
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
@@ -296,6 +298,7 @@ public partial class App : Application
         ushort lastEntryAlong = 500;
 
         var router = new InputRouter(link, CurrentZone());
+        UsePlacement(router);
         var switching = new object();
         router.ModeChanged += mode =>
         {
@@ -342,11 +345,16 @@ public partial class App : Application
             _clipboard?.OnRemote(chunk);
             return;
         }
+        if (message is SetGate gate)
+        {
+            Dispatcher.BeginInvoke(() => OnGateDragged(gate));
+            return;
+        }
         if (message is not EdgeHit hit || _router is not { } router) return;
         var zone = router.Zone;
         if (hit.Edge != (byte)zone.Side.Opposite()) return; // an edge that does not face the PC
         // Map where the phone's edge was hit onto the stretch of the monitor edge that leads to the phone.
-        var point = zone.PointAt(hit.Along, inset: ReturnInset);
+        var point = zone.PointAt(router.Gate.ToZone(hit.Along), inset: ReturnInset);
         lock (_returnGate) _returnPoint = point;
         router.ForcePc();
     }
@@ -392,10 +400,40 @@ public partial class App : Application
     internal void PreviewPlacement(PhonePlacement placement)
     {
         _settings = _settings with { Placement = placement };
-        if (_router is { } router) router.Zone = CurrentZone();
+        if (_router is { } router) UsePlacement(router);
+        if (_link is { IsConnected: true } link) SendGate(link);
         ShowRulerOnPhone();
         StateChanged?.Invoke();
     }
+
+    private void UsePlacement(InputRouter router)
+    {
+        router.Zone = CurrentZone();
+        router.Gate = Placement.Gate ?? PhoneGate.Whole;
+    }
+
+    private (IPhoneLink, SetGate)? _sentGate;
+
+    private void SendGate(IPhoneLink link)
+    {
+        var gate = Placement.Gate ?? PhoneGate.Whole;
+        var message = new SetGate(gate.ToEdge(0), gate.ToEdge(1000));
+        if (_sentGate == (link, message)) return;
+        _sentGate = (link, message);
+        link.Send(message);
+    }
+
+    /// <summary>The user dragged the phone's ruler, on the phone.</summary>
+    private void OnGateDragged(SetGate gate)
+    {
+        if (_link is not { } link) return;
+        _sentGate = (link, gate); // the phone has it already; sending it back would fight the drag
+        PreviewPlacement(Placement with { Gate = new PhoneGate(gate.From / 1000.0, gate.To / 1000.0) });
+        _saveSoon.Stop();
+        _saveSoon.Start();
+    }
+
+    private readonly System.Windows.Threading.DispatcherTimer _saveSoon = new() { Interval = TimeSpan.FromMilliseconds(500) };
 
     private (IPhoneLink, ShowRuler)? _sentRuler;
 
@@ -403,13 +441,18 @@ public partial class App : Application
     private void ShowRulerOnPhone()
     {
         if (_ruler is null || _link is not { IsConnected: true } link) return;
-        if (Ruler.ForPhone(Monitors, Placement) is not { } ruler || _sentRuler == (link, ruler)) return;
+        (int, int)? pointer = null;
+        if (_router is { Mode: RouterMode.Pc } && Native.GetCursorPos(out var at)) pointer = (at.X, at.Y);
+        if (Ruler.ForPhone(Monitors, Placement, KnownPhoneSize, pointer) is not { } ruler || _sentRuler == (link, ruler)) return;
         _sentRuler = (link, ruler);
         link.Send(ruler);
     }
 
     /// <summary>Keeps the phone's screen on while its half of the ruler is being looked at.</summary>
     private readonly System.Windows.Threading.DispatcherTimer _keepPhoneAwake = new() { Interval = TimeSpan.FromSeconds(10) };
+
+    /// <summary>Marks on the phone's ruler, while the pointer runs along the monitor's, where it would come out.</summary>
+    private readonly System.Windows.Threading.DispatcherTimer _followPointer = new() { Interval = TimeSpan.FromMilliseconds(30) };
 
     private void WakePhone()
     {
@@ -424,8 +467,8 @@ public partial class App : Application
     internal PhoneSize KnownPhoneSize => Phone?.Screen ?? PhoneSize.Ordinary;
 
     /// <summary>
-    /// Shows the ruler on the monitor side the phone is at. From then on the pointer crosses exactly where the
-    /// ruler shows the phone, also if the user only moves the phone in front of it and closes the ruler again.
+    /// Shows a ruler on the monitor side the phone is at and one on the phone's edge facing it. Each is set on its
+    /// own screen; the pointer passes from the one stretch to the other.
     /// </summary>
     public void OpenRuler()
     {
@@ -435,6 +478,7 @@ public partial class App : Application
         WakePhone();
         ShowRulerOnPhone();
         _keepPhoneAwake.Start();
+        _followPointer.Start();
         StateChanged?.Invoke();
     }
 
@@ -444,6 +488,7 @@ public partial class App : Application
         _ruler.Dispose();
         _ruler = null;
         _keepPhoneAwake.Stop();
+        _followPointer.Stop();
         _sentRuler = null;
         if (_link is { IsConnected: true } link) link.Send(new HideRuler());
         StateChanged?.Invoke();
@@ -456,7 +501,7 @@ public partial class App : Application
 
     private void ApplyPlacement()
     {
-        if (_router is { } router) router.Zone = CurrentZone();
+        if (_router is { } router) UsePlacement(router);
         if (_link is { IsConnected: true } link) SendPlacement(link);
         ShowRulerOnPhone();
         StateChanged?.Invoke();
@@ -468,6 +513,7 @@ public partial class App : Application
     /// </summary>
     private void SendPlacement(IPhoneLink link)
     {
+        SendGate(link);
         var placement = _settings.PlacementOrDefault;
         var turn = (byte)(placement.Turn & 3);
         var edge = (byte)PhoneLayout.PhoneEdge(Monitors, placement);
@@ -518,6 +564,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _exiting = true;
+        if (_saveSoon.IsEnabled) SaveSettings();
         _ruler?.Dispose();
         _ruler = null;
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;

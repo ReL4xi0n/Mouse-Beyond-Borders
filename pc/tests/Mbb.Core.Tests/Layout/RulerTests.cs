@@ -99,13 +99,58 @@ public class RulerTests
     }
 
     [Fact]
-    public void ForPhone_IsTheStretchOfTheMonitorsScaleThePhoneFaces()
+    public void StretchMm_IsWhereTheMonitorsRulerLiesOnItsOwnScale()
     {
-        // 150 mm around the middle; the phone's top faces the monitor's bottom.
-        Assert.Equal(new ShowRuler(EdgeHit.Top, -750, 750), Ruler.ForPhone([Primary], Under()));
-        Assert.Equal(new ShowRuler(EdgeHit.Top, -1230, 270), Ruler.ForPhone([Primary], Under(0.4)));
-        Assert.Equal(new ShowRuler(EdgeHit.Left, -350, 350),
-            Ruler.ForPhone([Primary], Under() with { Side = ScreenSide.Right }));
+        Assert.Equal((-75, 75), Ruler.StretchMm([Primary], Under()));
+        Assert.Equal((-123, 27), Ruler.StretchMm([Primary], Under(0.4)));
+    }
+
+    [Fact]
+    public void ForPhone_MeasuresThePhonesOwnEdge_WhateverTheMonitorsRulerIsSetTo()
+    {
+        var narrow = Ruler.Resize([Primary], Under(), atStart: true, at: 1220); // the monitor's right 10 mm
+        Assert.Equal(new ShowRuler(EdgeHit.Top, 1480, ShowRuler.NoMarker), Ruler.ForPhone([Primary], narrow, PhoneSize.Ordinary, null));
+        Assert.Equal(new ShowRuler(EdgeHit.Left, 680, ShowRuler.NoMarker),
+            Ruler.ForPhone([Primary], Under() with { Side = ScreenSide.Right }, PhoneSize.Ordinary, null));
+    }
+
+    [Fact]
+    public void ForPhone_MarksWhereThePointerWouldComeOut()
+    {
+        var placement = Under() with { Gate = new PhoneGate(0.2, 0.4) };
+        Assert.Equal(300, Ruler.ForPhone([Primary], placement, PhoneSize.Ordinary, (960, 1000))!.Marker);
+        Assert.Equal(200, Ruler.ForPhone([Primary], placement, PhoneSize.Ordinary, (660, 1000))!.Marker);
+        Assert.Equal(ShowRuler.NoMarker, Ruler.ForPhone([Primary], placement, PhoneSize.Ordinary, (500, 1000))!.Marker); // beside it
+        Assert.Equal(ShowRuler.NoMarker, Ruler.ForPhone([Primary], placement, PhoneSize.Ordinary, (960, 400))!.Marker); // far from the edge
+    }
+
+    [Fact]
+    public void DraggingTheMonitorsRuler_LeavesThePhonesAlone()
+    {
+        var gate = new PhoneGate(0, 0.07);
+        var from = Under() with { Gate = gate };
+        Assert.Equal(gate, Ruler.Move([Primary], from, 768, 1050).Gate);
+        Assert.Equal(gate, Ruler.Resize([Primary], from, atStart: false, at: 1180).Gate);
+    }
+
+    [Fact]
+    public void TheMonitorsRight10Mm_CanLeadToThePhonesLeft10Mm()
+    {
+        var placement = Ruler.Resize([Primary], Under(), atStart: true, at: 1220) with { Gate = new PhoneGate(0, 0.1) };
+        var zone = Zone(placement);
+        Assert.Equal((1220, 1260), (zone.From, zone.To));
+        Assert.Equal(0, placement.Gate!.ToEdge(zone.AlongPermille(1220, 1079)));
+        Assert.Equal(100, placement.Gate.ToEdge(zone.AlongPermille(1260, 1079)));
+        Assert.Equal((1240, 1079), zone.PointAt(placement.Gate.ToZone(50), inset: 0)); // and back
+    }
+
+    [Fact]
+    public void Gate_ClampsWhatLiesBesideIt_AndSurvivesNonsense()
+    {
+        var gate = new PhoneGate(0.2, 0.4);
+        Assert.Equal((0, 1000), (gate.ToZone(100), gate.ToZone(900)));
+        Assert.Equal(0, new PhoneGate(0.5, 0.5).ToZone(500));
+        Assert.Equal((0, 1000), (new PhoneGate(-3, 7).ToEdge(0), new PhoneGate(-3, 7).ToEdge(1000)));
     }
 
     [Fact]

@@ -14,6 +14,7 @@ import io.github.rel4xi0n.mbb.server.protocol.MouseMove
 import io.github.rel4xi0n.mbb.server.protocol.MouseWheel
 import io.github.rel4xi0n.mbb.server.protocol.PointerSpeed
 import io.github.rel4xi0n.mbb.server.protocol.ReleaseAll
+import io.github.rel4xi0n.mbb.server.protocol.SetGate
 import io.github.rel4xi0n.mbb.server.protocol.SetPhoneEdge
 import io.github.rel4xi0n.mbb.server.protocol.SetPhoneTurn
 import io.github.rel4xi0n.mbb.server.protocol.ShowRuler
@@ -24,7 +25,8 @@ import kotlin.math.roundToInt
  * Turns PC messages into HID reports on the virtual mouse and keyboard.
  * [handle] returns a message for the PC when one is due: an [EdgeHit] when a move pushes out through the
  * watched edge (the one facing the monitor, set by [SetPhoneEdge]; top until then) while the cursor already
- * sits on it.
+ * sits on it, inside the gate ([SetGate], the whole edge until then); a [SetGate] when the mouse dragged the gate on
+ * the phone's ruler.
  *
  * The PC speaks in desk terms: its mouse moves, the phone side facing the monitor, positions along it. When the
  * screen's picture is turned on the desk (the phone lies turned, [SetPhoneTurn], and the screen did not follow,
@@ -38,13 +40,18 @@ class Dispatcher(
     private val display: DisplaySize = DisplaySize { null },
     private val clipboard: (ClipboardChunk) -> Unit = {},
     private val turnScreen: (Int) -> Unit = {},
-    private val ruler: (ShowRuler?, Int) -> Unit = { _, _ -> },
+    private val ruler: (RulerView?) -> Unit = {},
+    private val nowMs: () -> Long = { System.nanoTime() / 1_000_000 },
     private val wake: () -> Unit,
 ) {
     private val mouseReports = MouseReports()
     private var watchedEdge = EdgeHit.TOP // desk terms
     private var bodyTurn = 0
     private var shownRuler: ShowRuler? = null
+    private val handle = GateHandle()
+    private var here = false // the PC's mouse is on the phone
+    private var buttons = 0
+    private var leftIsOurs = false // pressed on the ruler: the apps below never see it
 
     fun handle(m: Message): Message? {
         when (m) {
@@ -52,27 +59,37 @@ class Dispatcher(
                 val size = size()
                 val q = DeskTurn.quarter(bodyTurn, size.rotation)
                 val (dx, dy) = DeskTurn.toDisplay(q, m.dx.toInt(), m.dy.toInt())
-                edgeHit(dx, dy, size, q)?.let { return it }
+                if (!handle.isHeld) edgeHit(dx, dy, size, q)?.let { return it }
                 val (cx, cy) = scaler.scale(dx, dy)
                 if (cx != 0 || cy != 0) mouseReports.move(cx, cy).forEach(mouse::send)
+                if (handle.isHeld) return dragGate(m, size, q)
             }
             is SetPhoneEdge -> watchedEdge = m.edge
             is SetPhoneTurn -> {
                 bodyTurn = m.turn
                 turnScreen(m.turn)
-                shownRuler?.let { ruler(it, bodyTurn) }
+                showRuler()
             }
             is ShowRuler -> {
                 shownRuler = m
-                ruler(m, bodyTurn)
+                showRuler()
             }
             HideRuler -> {
                 shownRuler = null
-                ruler(null, bodyTurn)
+                handle.release()
+                ruler(null)
             }
-            is EnterAt -> enterAt(m.edge, m.along)
+            is SetGate -> if (!handle.isHeld) {
+                handle.gate = Gate(m.from.toDouble(), m.to.toDouble())
+                showRuler()
+            }
+            is EnterAt -> {
+                here = true
+                showRuler()
+                enterAt(m.edge, m.along)
+            }
             is PointerSpeed -> scaler.speed = (m.permille / 1000.0).coerceIn(MIN_SPEED, MAX_SPEED)
-            is MouseButtons -> mouse.send(mouseReports.buttons(m.mask))
+            is MouseButtons -> return pressed(m.mask)
             is MouseWheel -> mouseReports.wheel(m.vertical, m.horizontal).forEach(mouse::send)
             is KeyboardReport -> keyboard.send(keyboardReport(m.modifiers, m.usages))
             ReleaseAll -> releaseAll()
@@ -85,8 +102,81 @@ class Dispatcher(
 
     /** Lifts every button and key, so nothing stays held down on the phone. */
     fun releaseAll() {
+        here = false
+        buttons = 0
+        leftIsOurs = false
+        handle.release()
+        showRuler()
         mouse.send(mouseReports.buttons(0))
         keyboard.send(keyboardReport(0, IntArray(6)))
+    }
+
+    private fun showRuler() {
+        val shown = shownRuler ?: return
+        ruler(RulerView(shown, handle.gate, bodyTurn, here))
+    }
+
+    private fun pressed(mask: Int): Message? {
+        val before = handle.gate
+        val wasDown = buttons and LEFT != 0
+        val isDown = mask and LEFT != 0
+        buttons = mask
+        if (isDown && !wasDown) leftIsOurs = takeRuler()
+        if (!isDown) {
+            leftIsOurs = false
+            handle.release()
+        }
+        mouse.send(mouseReports.buttons(if (leftIsOurs) mask and LEFT.inv() else mask))
+        return gateIfChanged(before)
+    }
+
+    /** Takes hold of the ruler if the cursor is on it. */
+    private fun takeRuler(): Boolean {
+        val shown = shownRuler ?: return false
+        val at = cursor.position() ?: return false
+        val size = size()
+        val q = DeskTurn.quarter(bodyTurn, size.rotation)
+        val edge = DeskTurn.edgeToDisplay(q, shown.edge)
+        val mm = shown.lengthTenthMm / 10.0
+        val inward = when (edge) {
+            EdgeHit.TOP -> at.y
+            EdgeHit.BOTTOM -> size.height - 1 - at.y
+            EdgeHit.LEFT -> at.x
+            else -> size.width - 1 - at.x
+        }
+        if (inward > PhoneRuler.STRIP_MM * edgePx(size, edge) / mm) return false
+        handle.press(alongDesk(at, size, q, edge) * mm / 1000, mm, nowMs())
+        return true
+    }
+
+    /**
+     * Follows the mouse itself: the cursor has not moved yet when its reports have just been sent, so reading it
+     * would leave the gate one move behind.
+     */
+    private fun dragGate(m: MouseMove, size: Size, q: Int): Message? {
+        val shown = shownRuler ?: return null
+        val before = handle.gate
+        val by = if (isHorizontal(shown.edge)) m.dx.toInt() else m.dy.toInt()
+        val pxPerMm = edgePx(size, DeskTurn.edgeToDisplay(q, shown.edge)) / (shown.lengthTenthMm / 10.0)
+        handle.move(by * scaler.speed / pxPerMm)
+        return gateIfChanged(before)
+    }
+
+    private fun gateIfChanged(before: Gate): Message? {
+        val gate = handle.gate
+        if (gate == before) return null
+        showRuler()
+        return SetGate(gate.from.roundToInt(), gate.to.roundToInt())
+    }
+
+    private fun isHorizontal(edge: Int) = edge == EdgeHit.TOP || edge == EdgeHit.BOTTOM
+
+    private fun edgePx(size: Size, screenEdge: Int) = if (isHorizontal(screenEdge)) size.width else size.height
+
+    /** Where the cursor is along [screenEdge], in permille as seen from the desk. */
+    private fun alongDesk(at: CursorPos, size: Size, q: Int, screenEdge: Int): Int {
+        val fraction = if (isHorizontal(screenEdge)) at.x / (size.width - 1) else at.y / (size.height - 1)
+        return DeskTurn.alongToDesk(q, screenEdge, (fraction * 1000).roundToInt().coerceIn(0, 1000))
     }
 
     /**
@@ -111,10 +201,9 @@ class Dispatcher(
             else -> at.x >= w - 1.5f
         }
         if (!onEdge) return null
-        val horizontal = edge == EdgeHit.TOP || edge == EdgeHit.BOTTOM
-        val fraction = if (horizontal) at.x / (w - 1) else at.y / (h - 1)
-        val along = (fraction * 1000).roundToInt().coerceIn(0, 1000)
-        return EdgeHit(watchedEdge, DeskTurn.alongToDesk(q, edge, along))
+        val along = alongDesk(at, size, q, edge)
+        // Beside the gate the edge is just an edge: the cursor slides along it.
+        return if (along in handle.gate) EdgeHit(watchedEdge, along) else null
     }
 
     /**
@@ -143,6 +232,7 @@ class Dispatcher(
         /** Galaxy A54 portrait; used only if the display size cannot be read at all. */
         val DEFAULT_SIZE = Size(1080, 2340)
         const val OVERSHOOT_PX = 20.0
+        const val LEFT = 1
         const val MIN_SPEED = 0.1
         const val MAX_SPEED = 10.0
     }

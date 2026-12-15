@@ -5,6 +5,7 @@ import io.github.rel4xi0n.mbb.server.protocol.EdgeHit
 import io.github.rel4xi0n.mbb.server.protocol.EnterAt
 import io.github.rel4xi0n.mbb.server.protocol.HideRuler
 import io.github.rel4xi0n.mbb.server.protocol.ShowRuler
+import io.github.rel4xi0n.mbb.server.protocol.SetGate
 import io.github.rel4xi0n.mbb.server.protocol.SetPhoneEdge
 import io.github.rel4xi0n.mbb.server.protocol.SetPhoneTurn
 import io.github.rel4xi0n.mbb.server.protocol.FrameReader
@@ -305,15 +306,93 @@ class DispatcherTest {
 
     @Test
     fun theRulerIsShownTheWayThePhoneLies_AndFollowsATurn() {
-        val shown = mutableListOf<Pair<ShowRuler?, Int>>()
-        val d = Dispatcher(mouse, keyboard, ruler = { r, turn -> shown += r to turn }) { }
-        val ruler = ShowRuler(EdgeHit.TOP, -740, 740)
+        val shown = mutableListOf<RulerView?>()
+        val d = Dispatcher(mouse, keyboard, ruler = { shown += it }) { }
+        val ruler = ShowRuler(EdgeHit.TOP, 1480)
         d.handle(SetPhoneTurn(3))
         d.handle(ruler)
         d.handle(SetPhoneTurn(1))
         d.handle(HideRuler)
         d.handle(SetPhoneTurn(0))
-        assertEquals(listOf(ruler to 3, ruler to 1, null to 1), shown)
+        fun view(turn: Int) = RulerView(ruler, Gate.WHOLE, turn, pointer = false)
+        assertEquals(listOf(view(3), view(1), null), shown)
+    }
+
+    // --- the phone's own ruler: a screen 1080 px = 108 mm wide, so 10 px are 1 mm ---
+
+    private val shown = mutableListOf<RulerView?>()
+
+    private fun withRuler(edge: Int = EdgeHit.TOP, turn: Int = 0, lengthMm: Int = 108) =
+        Dispatcher(mouse, keyboard, cursor = { cursorAt }, display = { displayIs }, ruler = { shown += it }, nowMs = { 0 }) { }.also {
+            it.handle(SetPhoneTurn(turn))
+            it.handle(SetPhoneEdge(edge))
+            it.handle(ShowRuler(edge, lengthMm * 10))
+        }
+
+    @Test
+    fun theMouseDragsTheGate_AndThePcHearsOfIt_ButNoAppDoes() {
+        val d = withRuler()
+        cursorAt = CursorPos(1075f, 40f) // on the right end
+        assertNull(d.handle(MouseButtons(1)))
+        assertEquals(SetGate(0, 500), d.handle(MouseMove(-540, 0)))
+        assertEquals(500.0, shown.last()!!.gate.to, 0.01)
+        d.handle(MouseButtons(0))
+        assertNull(d.handle(MouseMove(-100, 0)))
+        assertTrue("the button never reaches the screen", mouse.reports.all { it[0].toInt() == 0 })
+    }
+
+    @Test
+    fun draggingTheGate_DoesNotReturnToThePc() {
+        val d = withRuler()
+        cursorAt = CursorPos(1075f, 0f)
+        d.handle(MouseButtons(1))
+        assertEquals(SetGate(0, 907), d.handle(MouseMove(-100, -5)))
+    }
+
+    @Test
+    fun clicksBelowTheRulerGoToTheApps() {
+        val d = withRuler()
+        cursorAt = CursorPos(1075f, 400f)
+        d.handle(MouseButtons(1))
+        assertEquals(1, mouse.reports.last()[0].toInt())
+        assertNull(d.handle(MouseMove(-100, 0)))
+    }
+
+    @Test
+    fun clicksGoToTheApps_OnceTheRulerIsGone() {
+        val d = withRuler()
+        d.handle(HideRuler)
+        cursorAt = CursorPos(1075f, 40f)
+        d.handle(MouseButtons(1))
+        assertEquals(1, mouse.reports.last()[0].toInt())
+    }
+
+    @Test
+    fun turnedPhone_theGateIsDraggedAlongTheDesk() {
+        val d = withRuler(turn = 1, lengthMm = 234) // top points left, screen upright: the monitor faces its right edge
+        cursorAt = CursorPos(1070f, 2330f) // the desk's right end
+        d.handle(MouseButtons(1))
+        assertEquals(SetGate(0, 500), d.handle(MouseMove(-1170, 0)))
+    }
+
+    @Test
+    fun itReturnsThroughTheGateOnly() {
+        val d = watching(EdgeHit.TOP)
+        d.handle(SetGate(0, 100))
+        cursorAt = CursorPos(50f, 0f)
+        assertEquals(EdgeHit(EdgeHit.TOP, 46), d.handle(MouseMove(0, -5)))
+        cursorAt = CursorPos(540f, 0f)
+        assertNull(d.handle(MouseMove(-7, -5)))
+        assertEquals("beside it the cursor still slides along the edge", -7, x16(mouse.reports.last()))
+    }
+
+    @Test
+    fun theRulerKnowsWhetherThePcsMouseIsOnThePhone() {
+        val d = withRuler()
+        d.handle(EnterAt(EdgeHit.TOP, 500))
+        assertTrue(shown.last()!!.pointer)
+        d.handle(ReleaseAll)
+        assertTrue(!shown.last()!!.pointer)
     }
 
     @Test

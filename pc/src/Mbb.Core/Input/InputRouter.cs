@@ -18,6 +18,7 @@ public sealed class InputRouter : IDisposable
 
     private readonly IPhoneLink _link;
     private EdgeZone _zone;
+    private PhoneGate _phoneGate = PhoneGate.Whole;
     private readonly object _gate = new();
     private readonly Channel<Message> _outbox = Channel.CreateUnbounded<Message>(new() { SingleReader = true });
     private readonly KeyboardState _keyboard = new();
@@ -45,6 +46,13 @@ public sealed class InputRouter : IDisposable
         set { lock (_gate) _zone = value; }
     }
 
+    /// <summary>The stretch of the phone's edge the pointer comes out of, set independently of <see cref="Zone"/>.</summary>
+    public PhoneGate Gate
+    {
+        get { lock (_gate) return _phoneGate; }
+        set { lock (_gate) _phoneGate = value; }
+    }
+
     /// <summary>While set the pointer stays on the PC: the ruler is dragged right at the edge that leads to the phone.</summary>
     public volatile bool Paused;
 
@@ -63,7 +71,7 @@ public sealed class InputRouter : IDisposable
             if (Paused || !_zone.Hits(x, y, dx, dy) || !_link.IsConnected) return false;
             Mode = RouterMode.Phone;
             Post(new Wake());
-            Post(new EnterAt((byte)_zone.Side.Opposite(), _zone.AlongPermille(x, y)));
+            Post(new EnterAt((byte)_zone.Side.Opposite(), _phoneGate.ToEdge(_zone.AlongPermille(x, y))));
             entered = true;
         }
         if (entered) ModeChanged?.Invoke(RouterMode.Phone);

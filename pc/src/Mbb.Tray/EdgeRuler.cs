@@ -12,11 +12,10 @@ using Rect = System.Windows.Rect;
 namespace Mbb.Tray;
 
 /// <summary>
-/// The ruler on the real screen: a centimetre scale along the monitor side the phone is at, a plate as long as the
-/// phone where the pointer crosses, and a line through the phone's middle across the whole monitor. The user puts
-/// the phone in front of the plate, or drags the plate to the phone. The phone shows the same stretch of the scale
-/// along its own edge (<see cref="Ruler.ForPhone"/>), so the two fit when the same numbers face each other. Only
-/// the plate takes clicks.
+/// The monitor's ruler: a centimetre scale along the side the phone is at, a plate where the pointer crosses, and a
+/// line through the plate's middle across the whole monitor. The phone shows a ruler of its own with a plate of its
+/// own, set on the phone (<see cref="PhoneGate"/>). The pointer goes from the one plate to the other: green end to
+/// green end, pink end to pink end. Only the plate takes clicks.
 /// </summary>
 internal sealed class EdgeRuler : IDisposable
 {
@@ -99,7 +98,8 @@ internal sealed class EdgeRuler : IDisposable
     private abstract class SideView : FrameworkElement
     {
         protected static readonly Brush Sky = Frozen(0xFF, 0x4C, 0xC2, 0xFF), Navy = Frozen(0xFF, 0x10, 0x1A, 0x33),
-            Shade = Frozen(0xD8, 0x18, 0x1C, 0x26), Orange = Frozen(0xFF, 0xFF, 0x7A, 0x00), Light = Frozen(0xFF, 0xF4, 0xF7, 0xFB);
+            Shade = Frozen(0xD8, 0x18, 0x1C, 0x26), Orange = Frozen(0xFF, 0xFF, 0x7A, 0x00),
+            Green = Frozen(0xFF, 0x1F, 0xD6, 0x8A), Pink = Frozen(0xFF, 0xFF, 0x4F, 0xA0), Light = Frozen(0xFF, 0xF4, 0xF7, 0xFB);
 
         protected ScreenSide Side { get; set; } = ScreenSide.Bottom;
         protected double Along => Side.IsHorizontal() ? ActualWidth : ActualHeight;
@@ -175,7 +175,7 @@ internal sealed class EdgeRuler : IDisposable
         }
     }
 
-    /// <summary>The phone's middle: light blue between dark borders, so it shows on any background.</summary>
+    /// <summary>The plate's middle: light blue between dark borders, so it shows on any background.</summary>
     private sealed class LineView : FrameworkElement
     {
         protected override void OnRender(DrawingContext dc)
@@ -188,10 +188,12 @@ internal sealed class EdgeRuler : IDisposable
         }
     }
 
-    /// <summary>The phone's edge at its real length: dragged to move it, by an end to resize it.</summary>
+    /// <summary>The stretch the pointer crosses: dragged to move it, by an end to resize it.</summary>
     private sealed class PlateView : SideView
     {
-        private const double Grip = 14, CloseSize = 26;
+        private const double CloseSize = 26;
+
+        private double Grip => Math.Min(14, Along / 3); // leaves a middle to hold on the shortest plate
 
         private enum Part { Body, Start, End, Close }
 
@@ -209,17 +211,19 @@ internal sealed class EdgeRuler : IDisposable
             InvalidateVisual();
         }
 
+        private bool HasClose => Along >= 120; // a short plate is closed in the window, or with Esc there
+
         private Rect CloseBox => new(Along - Grip - 4 - CloseSize, FromEdge(Depth - 5) - (EdgeIsFar ? 0 : CloseSize), CloseSize, CloseSize);
 
         protected override void Draw(DrawingContext dc)
         {
             dc.DrawRectangle(Sky, null, new Rect(0, 0, Along, Depth));
-            // The grips: the phone's two ends.
+            // The grips, in the colours of the phone's plate: the start is the left or upper end.
             foreach (var u in new[] { 0, Along - Grip })
             {
-                dc.DrawRectangle(Navy, null, new Rect(u, 0, Grip, Depth));
+                dc.DrawRectangle((u == 0) == Side.IsHorizontal() ? Green : Pink, null, new Rect(u, 0, Grip, Depth));
                 foreach (var du in new[] { -2.0, 2.0 })
-                    dc.DrawLine(new Pen(Sky, 1.5), new Point(u + Grip / 2 + du, Depth / 2 - 8), new Point(u + Grip / 2 + du, Depth / 2 + 8));
+                    dc.DrawLine(new Pen(Navy, 1.5), new Point(u + Grip / 2 + du, Depth / 2 - 8), new Point(u + Grip / 2 + du, Depth / 2 + 8));
             }
             Scale(dc);
             // The middle, with an arrow onto the phone.
@@ -237,8 +241,9 @@ internal sealed class EdgeRuler : IDisposable
             var monitor = PhoneLayout.MonitorOf(_app.Monitors, _zone);
             var cm = monitor is null ? 0 : (_zone.To - _zone.From) / monitor.PxPerMm(_zone.Side) / 10;
             var width = mid - Grip - 24;
-            TwoLines(Grip + 10, width, _app.Phone?.Name ?? "Telefon", $"{cm:0.0} cm");
+            TwoLines(Grip + 10, width, "Telefona geçiş", $"{cm:0.0} cm");
             TwoLines(mid + 14, width, "Orta", OffsetText());
+            if (!HasClose) return;
 
             var x = CloseBox;
             x.Inflate(-8, -8);
@@ -262,11 +267,10 @@ internal sealed class EdgeRuler : IDisposable
             }
         }
 
-        /// <summary>The same marks the phone shows on its side of the gap: every 5 mm, each centimetre numbered.</summary>
+        /// <summary>The monitor's scale again, which the plate covers: every 5 mm, each centimetre numbered.</summary>
         private void Scale(DrawingContext dc)
         {
-            if (Ruler.ForPhone(_app.Monitors, _app.Placement) is not { } r || r.End <= r.Start) return;
-            var (start, end) = (r.Start / 10.0, r.End / 10.0);
+            if (Ruler.StretchMm(_app.Monitors, _app.Placement) is not var (start, end) || end <= start) return;
             for (var half = (int)Math.Ceiling(start / 5); half * 5 <= end; half++)
             {
                 var part = (half * 5 - start) / (end - start);
@@ -291,7 +295,7 @@ internal sealed class EdgeRuler : IDisposable
         private Part PartAt(Point p)
         {
             var q = Side.IsHorizontal() ? p : new Point(ActualHeight - p.Y, p.X);
-            if (CloseBox.Contains(q)) return Part.Close;
+            if (HasClose && CloseBox.Contains(q)) return Part.Close;
             var low = q.X < Grip;
             if (!low && q.X <= Along - Grip) return Part.Body;
             return low == Side.IsHorizontal() ? Part.Start : Part.End; // u runs upwards on the left and right sides

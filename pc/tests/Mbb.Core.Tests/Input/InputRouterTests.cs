@@ -253,6 +253,14 @@ public class InputRouterTests : IDisposable
     }
 
     [Fact]
+    public void Entering_ComesOutInsideThePhonesOwnGate()
+    {
+        _router.Gate = new PhoneGate(0, 0.1);
+        Assert.True(_router.HandleMouseMove(960, 1079, 0, 5)); // the middle of the zone
+        Eventually(() => _link.Sent.Contains(new EnterAt(EdgeHit.Top, 50)));
+    }
+
+    [Fact]
     public void ZoneCanChangeWhileRunning()
     {
         _router.Zone = new EdgeZone(ScreenSide.Right, 1920, 0, 360);

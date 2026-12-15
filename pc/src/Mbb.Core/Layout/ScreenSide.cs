@@ -51,12 +51,47 @@ public sealed record PhoneSize(double Long, double Short)
 }
 
 /// <summary>
+/// The stretch of the phone's own edge the cursor comes and goes through, as fractions of that edge seen from the
+/// desk (left to right, top to bottom). It is set on the phone's ruler, independently of the monitor's: the pointer
+/// passes from the one stretch to the other in proportion.
+/// </summary>
+public sealed record PhoneGate(double From, double To)
+{
+    public static PhoneGate Whole { get; } = new(0, 1);
+
+    private (double From, double Length) Permille
+    {
+        get
+        {
+            var (from, to) = (Math.Clamp(From, 0, 1) * 1000, Math.Clamp(To, 0, 1) * 1000);
+            return (from, Math.Max(0, to - from));
+        }
+    }
+
+    /// <summary>A position along the monitor's stretch (permille) as a position along the phone's whole edge.</summary>
+    public ushort ToEdge(ushort alongZone)
+    {
+        var (from, length) = Permille;
+        return (ushort)Math.Round(from + Math.Min(alongZone, (ushort)1000) * length / 1000);
+    }
+
+    /// <summary>And back; what lies beside the gate counts as its nearest end.</summary>
+    public ushort ToZone(ushort alongEdge)
+    {
+        var (from, length) = Permille;
+        return length <= 0 ? (ushort)0 : (ushort)Math.Clamp(Math.Round((alongEdge - from) * 1000 / length), 0, 1000);
+    }
+}
+
+/// <summary>
 /// Where the phone sits: against <see cref="Side"/> of monitor <see cref="Monitor"/> ("" = the primary), its
 /// middle at <see cref="Center"/> (0..1) along that side, lying <see cref="Turn"/> quarter turns counterclockwise
-/// on the desk (0 upright, 1 top pointing left, 2 upside down, 3 top pointing right). With a <see cref="Size"/>
-/// (set by the ruler) the pointer crosses exactly where the phone is; without one, through a third of the side.
+/// on the desk (0 upright, 1 top pointing left, 2 upside down, 3 top pointing right). <see cref="Size"/> is how long
+/// the stretch on the monitor is (set by the monitor's ruler, the phone's own size at first); without one it is a
+/// third of the side. <see cref="Gate"/> is the stretch on the phone (set by the phone's ruler, null = all of it).
 /// </summary>
-public sealed record PhonePlacement(string Monitor, ScreenSide Side, double Center, int Turn = 0, PhoneSize? Size = null)
+public sealed record PhonePlacement(
+    string Monitor, ScreenSide Side, double Center, int Turn = 0, PhoneSize? Size = null, PhoneGate? Gate = null)
 {
     /// <summary>Spec §7.2: under the middle of the primary monitor's bottom edge.</summary>
     public static PhonePlacement Default { get; } = new("", ScreenSide.Bottom, 0.5);

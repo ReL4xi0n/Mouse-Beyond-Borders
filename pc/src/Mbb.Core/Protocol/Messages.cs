@@ -1,6 +1,6 @@
 namespace Mbb.Core.Protocol;
 
-/// <summary>Wire message type codes. 0x0_ = PC to phone, 0x8_ = phone to PC; 0x09 travels both ways.</summary>
+/// <summary>Wire message type codes. 0x0_ = PC to phone, 0x8_ = phone to PC; 0x09 and 0x0F travel both ways.</summary>
 public enum MessageType : byte
 {
     MouseMove = 0x01,
@@ -17,6 +17,7 @@ public enum MessageType : byte
     SetPhoneTurn = 0x0C,
     ShowRuler = 0x0D,
     HideRuler = 0x0E,
+    SetGate = 0x0F,
     Pong = 0x81,
     ScreenInfo = 0x82,
     EdgeHit = 0x83,
@@ -84,12 +85,22 @@ public sealed record EnterAt(byte Edge, ushort Along) : Message;
 public sealed record SetPhoneTurn(byte Turn) : Message;
 
 /// <summary>
-/// Draw the monitor's ruler on along the phone's <paramref name="Edge"/>: the edge runs from <paramref name="Start"/>
-/// to <paramref name="End"/> on it, in tenths of a millimetre from the monitor's middle.
+/// Draw the phone's own ruler along its <paramref name="Edge"/>, which is <paramref name="LengthTenthMm"/> tenths of
+/// a millimetre long, with a mark at <paramref name="Marker"/> permille: where the PC's pointer would come out.
+/// While it is shown, the mouse drags its gate there (<see cref="SetGate"/>).
 /// </summary>
-public sealed record ShowRuler(byte Edge, short Start, short End) : Message;
+public sealed record ShowRuler(byte Edge, ushort LengthTenthMm, ushort Marker) : Message
+{
+    public const ushort NoMarker = 0xFFFF;
+}
 
 public sealed record HideRuler : Message;
+
+/// <summary>
+/// The stretch of the phone's edge, in permille, through which the cursor comes and goes; the rest of the edge does
+/// not return to the PC. From the PC: use it. From the phone: the user dragged it there.
+/// </summary>
+public sealed record SetGate(ushort From, ushort To) : Message;
 
 /// <summary>
 /// A piece of clipboard text (UTF-8), sent in either direction. A text longer than <see cref="MaxData"/> bytes
