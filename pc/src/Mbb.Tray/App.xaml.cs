@@ -24,10 +24,12 @@ public partial class App : Application
     /// PointerSpeed: phone pixels per PC pixel (1 = the phone cursor moves like the PC's).
     /// Placement: where the phone sits around the monitors; the cursor crosses to it through that edge.
     /// ClipboardSync: copy text on one side, paste it on the other.
+    /// InstallPhoneApp: also install the phone part as an app. Null (never chosen) installs nothing but leaves
+    /// an app that is already there alone; false removes it.
     /// </summary>
     private sealed record Settings(
         string Device = "", string DeviceSerial = "", string AdbPath = "", string ApkPath = "", double PointerSpeed = 1.0,
-        PhonePlacement? Placement = null, bool ClipboardSync = true)
+        PhonePlacement? Placement = null, bool ClipboardSync = true, bool? InstallPhoneApp = null)
     {
         [System.Text.Json.Serialization.JsonIgnore]
         public PhonePlacement PlacementOrDefault => Placement ?? PhonePlacement.Default;
@@ -228,9 +230,8 @@ public partial class App : Application
                 SaveSettings();
             }
             var adb = new AdbClient(adbPath, runner, phone.Address);
-            await adb.InstallAsync(apk);
-            var apkOnPhone = await adb.GetApkPathAsync(AdbClient.Package);
-            await adb.StopServerAsync();
+            var apkOnPhone = await adb.DeployServerAsync(apk, install: InstallPhoneApp);
+            if (_settings.InstallPhoneApp is false) await adb.UninstallAsync();
             _server = adb.StartServer(apkOnPhone);
             // Read its output for as long as it runs (an unread pipe would block it) and wait until it listens.
             var readiness = new ServerReadiness();
@@ -353,6 +354,16 @@ public partial class App : Application
         SaveSettings();
         if (_link is { IsConnected: true } link) StartClipboard(link);
         StateChanged?.Invoke();
+    }
+
+    public bool InstallPhoneApp => _settings.InstallPhoneApp is true;
+
+    /// <summary>Installs or removes the phone app: saved, and done by connecting again.</summary>
+    public void SetInstallPhoneApp(bool on)
+    {
+        _settings = _settings with { InstallPhoneApp = on };
+        SaveSettings();
+        Reconnect();
     }
 
     /// <summary>Moves the phone to a new place around the monitors: saved, and used at once if connected.</summary>

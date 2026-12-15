@@ -70,4 +70,49 @@ public class AdbClientTests
         var ex = await Assert.ThrowsAsync<AdbException>(() => new AdbClient("adb", runner).InstallAsync("a.apk"));
         Assert.Contains("device offline", ex.Message);
     }
+
+    [Fact]
+    public async Task DeployServer_WithoutInstalling_OnlyCopiesTheFile()
+    {
+        var runner = new FakeRunner();
+
+        var path = await new AdbClient("adb", runner).DeployServerAsync("a.apk", install: false);
+
+        Assert.Equal("/data/local/tmp/mbb-server.apk", path);
+        Assert.Equal(2, runner.Calls.Count);
+        Assert.StartsWith("pkill", runner.Calls[0][1]); // a running server must not have its file replaced under it
+        Assert.Equal(["push", "a.apk", "/data/local/tmp/mbb-server.apk"], runner.Calls[1]);
+    }
+
+    [Fact]
+    public async Task DeployServer_Installing_RunsTheInstalledApp()
+    {
+        var runner = new FakeRunner("package:/data/app/x/base.apk\n");
+
+        var path = await new AdbClient("adb", runner).DeployServerAsync("a.apk", install: true);
+
+        Assert.Equal("/data/app/x/base.apk", path);
+        Assert.Contains(runner.Calls, c => c.SequenceEqual(["install", "-r", "a.apk"]));
+        Assert.DoesNotContain(runner.Calls, c => c[0] == "push");
+    }
+
+    [Fact]
+    public async Task Uninstall_RemovesTheApp_WhenItIsThere()
+    {
+        var runner = new FakeRunner("package:/data/app/x/base.apk\n");
+
+        await new AdbClient("adb", runner).UninstallAsync();
+
+        Assert.Equal(["uninstall", AdbClient.Package], runner.Calls.Last());
+    }
+
+    [Fact]
+    public async Task Uninstall_DoesNothing_WhenItIsNotThere()
+    {
+        var runner = new FakeRunner("", exit: 1); // what `pm path` gives for an unknown package
+
+        await new AdbClient("adb", runner).UninstallAsync();
+
+        Assert.DoesNotContain(runner.Calls, c => c[0] == "uninstall");
+    }
 }

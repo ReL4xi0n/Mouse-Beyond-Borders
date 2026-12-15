@@ -65,6 +65,8 @@ public partial class MainWindow : Window
             SpeedBox.SelectedItem = SpeedBox.Items.Cast<ComboBoxItem>()
                 .MinBy(i => Math.Abs((double)i.Tag - _app.CursorSpeed));
             ClipboardBox.IsChecked = _app.ClipboardSyncEnabled;
+            InstallBox.IsChecked = _app.InstallPhoneApp;
+            InstallBox.IsEnabled = _app.Status != LinkStatus.Connecting; // a change connects again
         }
         finally
         {
@@ -133,6 +135,9 @@ public partial class MainWindow : Window
 
     private void ClipboardBox_Click(object sender, RoutedEventArgs e) =>
         _app.SetClipboardSync(ClipboardBox.IsChecked == true);
+
+    private void InstallBox_Click(object sender, RoutedEventArgs e) =>
+        _app.SetInstallPhoneApp(InstallBox.IsChecked == true);
 
     protected override void OnClosing(CancelEventArgs e)
     {

@@ -9,6 +9,7 @@ public sealed class AdbClient(string adbPath, IProcessRunner runner, string? ser
 {
     public const string Package = "io.github.rel4xi0n.mbb";
     public const string ServerClass = Package + ".server.Server";
+    private const string ServerFile = "/data/local/tmp/mbb-server.apk"; // the shell user's own folder
 
     public async Task ConnectAsync(string hostPort, CancellationToken ct = default)
     {
@@ -33,6 +34,29 @@ public sealed class AdbClient(string adbPath, IProcessRunner runner, string? ser
         var (_, output) = await runner.RunAsync(adbPath, ["pair", hostPort, code], ct);
         if (!output.Contains("Successfully paired", StringComparison.OrdinalIgnoreCase))
             throw new AdbException($"adb pair {hostPort}: {output.Trim()}");
+    }
+
+    /// <summary>
+    /// Puts the server on the phone and returns the path to start it from. It only needs the file there, so
+    /// installing it as an app is optional; without it nothing shows up among the phone's apps.
+    /// </summary>
+    public async Task<string> DeployServerAsync(string apkPath, bool install, CancellationToken ct = default)
+    {
+        await StopServerAsync(ct); // never replace the file under a running server
+        if (install)
+        {
+            await InstallAsync(apkPath, ct);
+            return await GetApkPathAsync(Package, ct);
+        }
+        await RunCheckedAsync(["push", apkPath, ServerFile], ct);
+        return ServerFile;
+    }
+
+    /// <summary>Removes the installed app; does nothing when it is not installed.</summary>
+    public async Task UninstallAsync(CancellationToken ct = default)
+    {
+        var (_, output) = await runner.RunAsync(adbPath, WithSerial(["shell", "pm", "path", Package]), ct);
+        if (output.Contains("package:")) await RunCheckedAsync(["uninstall", Package], ct);
     }
 
     public Task InstallAsync(string apkPath, CancellationToken ct = default) =>

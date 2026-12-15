@@ -1,3 +1,5 @@
+<img src="assets/logo.svg" width="112" alt="">
+
 # Mouse Beyond Borders
 
 Control your Android phone with your PC's keyboard and mouse over Wi-Fi, the way Mouse Without Borders lets you move between PCs: push the cursor off the edge of your monitor and it appears on the phone, with a real Android pointer and a real hardware keyboard (Turkish Q and every other layout work natively).
@@ -17,6 +19,9 @@ Status: early development. See `docs/superpowers/specs/` for the design and `doc
    your network hides it, type the address from the Wireless debugging screen into **Elle bağlan**.
 5. Drag the phone in the window to the monitor side you want, then push the cursor through that side.
    `Ctrl+Alt+Home` always returns to the PC.
+
+Nothing is installed on the phone: the app copies its phone part to a temporary folder and runs it from there.
+To have it as an app too, turn on **Telefona uygulama olarak kur** in the window; turning it off removes it.
 
 Windows 10/11 x64, Android 11+ (tested on a Galaxy A54, Android 16). The server APK is debug-signed and is
 installed by the app over adb; there is nothing to install on the phone by hand.
