@@ -1,12 +1,18 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Mbb.Core.Layout;
+
 namespace Mbb.Core.Adb;
 
-/// <summary>What the main window shows about the connected phone.</summary>
-public sealed record PhoneInfo(string Name, string Manufacturer, string Model, string Android, string Serial, string Address)
+/// <summary>What the app shows about the connected phone; <see cref="Screen"/> is null when it does not tell its size.</summary>
+public sealed partial record PhoneInfo(
+    string Name, string Manufacturer, string Model, string Android, string Serial, string Address, PhoneSize? Screen = null)
 {
     /// <summary>One line per value, in this order; `settings` prints "null" when the user never named the phone.</summary>
     private const string Command =
         "settings get global device_name; getprop ro.product.manufacturer; getprop ro.product.model; " +
-        "getprop ro.build.version.release; getprop ro.serialno";
+        "getprop ro.build.version.release; getprop ro.serialno; " +
+        "wm size | head -n 1; dumpsys display | grep -m 1 -oE '[0-9.]+ x [0-9.]+ dpi'";
 
     public static async Task<PhoneInfo> ReadAsync(AdbClient adb, string address, CancellationToken ct = default) =>
         Parse(await adb.ShellAsync(Command, ct), address);
@@ -18,6 +24,24 @@ public sealed record PhoneInfo(string Name, string Manufacturer, string Model, s
 
         var (manufacturer, model) = (At(1), At(2));
         var name = At(0) is "" or "null" ? $"{manufacturer} {model}".Trim() : At(0);
-        return new PhoneInfo(name, manufacturer, model, At(3), At(4), address);
+        return new PhoneInfo(name, manufacturer, model, At(3), At(4), address, ScreenSize(At(5), At(6)));
     }
+
+    private static PhoneSize? ScreenSize(string pixels, string dpi)
+    {
+        var (px, d) = (Pixels().Match(pixels), Dpi().Match(dpi));
+        if (!px.Success || !d.Success) return null;
+        double Mm(int i) => double.Parse(px.Groups[i].Value, CultureInfo.InvariantCulture)
+            / double.Parse(d.Groups[i].Value, CultureInfo.InvariantCulture) * 25.4;
+        var (a, b) = (Mm(1), Mm(2));
+        var size = new PhoneSize(Math.Round(Math.Max(a, b), 1), Math.Round(Math.Min(a, b), 1));
+        // Some makers put made-up densities here; better no size than a wrong one.
+        return size is { Long: >= 80 and <= 400, Short: >= 40 and <= 300 } ? size : null;
+    }
+
+    [GeneratedRegex(@"(\d+)x(\d+)")]
+    private static partial Regex Pixels();
+
+    [GeneratedRegex(@"(\d+(?:\.\d+)?) x (\d+(?:\.\d+)?) dpi")]
+    private static partial Regex Dpi();
 }

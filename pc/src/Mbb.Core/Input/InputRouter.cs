@@ -45,6 +45,9 @@ public sealed class InputRouter : IDisposable
         set { lock (_gate) _zone = value; }
     }
 
+    /// <summary>While set the pointer stays on the PC: the ruler is dragged right at the edge that leads to the phone.</summary>
+    public volatile bool Paused;
+
     public event Action<RouterMode>? ModeChanged;
 
     public bool HandleMouseMove(int x, int y, int dx, int dy)
@@ -57,7 +60,7 @@ public sealed class InputRouter : IDisposable
                 Post(new MouseMove(ClampShort(dx), ClampShort(dy)));
                 return true;
             }
-            if (!_zone.Hits(x, y, dx, dy) || !_link.IsConnected) return false;
+            if (Paused || !_zone.Hits(x, y, dx, dy) || !_link.IsConnected) return false;
             Mode = RouterMode.Phone;
             Post(new Wake());
             Post(new EnterAt((byte)_zone.Side.Opposite(), _zone.AlongPermille(x, y)));

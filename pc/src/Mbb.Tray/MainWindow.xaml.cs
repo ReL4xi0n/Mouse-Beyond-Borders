@@ -65,6 +65,7 @@ public partial class MainWindow : Window
             SpeedBox.SelectedItem = SpeedBox.Items.Cast<ComboBoxItem>()
                 .MinBy(i => Math.Abs((double)i.Tag - _app.CursorSpeed));
             ClipboardBox.IsChecked = _app.ClipboardSyncEnabled;
+            RulerButton.IsChecked = _app.RulerOpen;
             InstallBox.IsChecked = _app.InstallPhoneApp;
             InstallBox.IsEnabled = _app.Status != LinkStatus.Connecting; // a change connects again
         }
@@ -133,17 +134,40 @@ public partial class MainWindow : Window
         if (!_refreshing && SpeedBox.SelectedItem is ComboBoxItem { Tag: double speed }) _app.SetPointerSpeed(speed);
     }
 
-    private void ClipboardBox_Click(object sender, RoutedEventArgs e) =>
-        _app.SetClipboardSync(ClipboardBox.IsChecked == true);
+    // Checked/Unchecked rather than Click: a screen reader switches these without clicking.
+    private void ClipboardBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_refreshing) _app.SetClipboardSync(ClipboardBox.IsChecked == true);
+    }
 
-    private void InstallBox_Click(object sender, RoutedEventArgs e) =>
-        _app.SetInstallPhoneApp(InstallBox.IsChecked == true);
+    private void RulerButton_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_refreshing) return;
+        if (RulerButton.IsChecked == true) _app.OpenRuler();
+        else _app.CloseRuler();
+    }
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && _app.RulerOpen)
+        {
+            _app.CloseRuler();
+            e.Handled = true;
+        }
+        base.OnPreviewKeyDown(e);
+    }
+
+    private void InstallBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_refreshing) _app.SetInstallPhoneApp(InstallBox.IsChecked == true);
+    }
 
     protected override void OnClosing(CancelEventArgs e)
     {
         base.OnClosing(e);
         if (_app.IsExiting) return;
         e.Cancel = true;
+        _app.CloseRuler();
         Hide();
     }
 

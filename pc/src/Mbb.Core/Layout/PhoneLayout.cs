@@ -4,7 +4,7 @@ namespace Mbb.Core.Layout;
 
 /// <summary>
 /// Turns a saved <see cref="PhonePlacement"/> into the zone the pointer crosses, and a dragged point into a
-/// placement. The zone is a third of the side (the comfortable width the default has always had); a side
+/// placement. The zone is as long as the phone's edge when its size is known, else a third of the side; a side
 /// another monitor touches is never used, because the pointer would cross into that monitor instead.
 /// </summary>
 public static class PhoneLayout
@@ -14,7 +14,7 @@ public static class PhoneLayout
         var monitor = Find(monitors, placement.Monitor);
         if (monitor is not null)
         {
-            var zone = ZoneOn(monitor, placement.Side, placement.Center);
+            var zone = ZoneOn(monitor, placement.Side, placement.Center, placement.Turn, placement.Size);
             if (IsFree(monitors, zone)) return zone;
         }
         // Fall back to a free side, the default one first; a side another monitor touches would send the pointer
@@ -25,11 +25,11 @@ public static class PhoneLayout
             foreach (var side in FallbackSides)
             {
                 var center = monitor2 == primary && side == PhonePlacement.Default.Side ? PhonePlacement.Default.Center : 0.5;
-                var zone = ZoneOn(monitor2, side, center);
+                var zone = ZoneOn(monitor2, side, center, placement.Turn, placement.Size);
                 if (IsFree(monitors, zone)) return zone;
             }
         }
-        return ZoneOn(primary, PhonePlacement.Default.Side, PhonePlacement.Default.Center); // every side is touched
+        return ZoneOn(primary, PhonePlacement.Default.Side, PhonePlacement.Default.Center, placement.Turn, placement.Size); // every side is touched
     }
 
     private static readonly ScreenSide[] FallbackSides = [ScreenSide.Bottom, ScreenSide.Top, ScreenSide.Right, ScreenSide.Left];
@@ -66,7 +66,7 @@ public static class PhoneLayout
     /// Dropped close to the monitor the phone lies along that side, pulled further out it stands across it
     /// (<see cref="AlongUpTo"/>, <see cref="AcrossFrom"/>), starting from <paramref name="turn"/>.
     /// </summary>
-    public static PhonePlacement? Snap(IReadOnlyList<MonitorInfo> monitors, double x, double y, int turn = 0)
+    public static PhonePlacement? Snap(IReadOnlyList<MonitorInfo> monitors, double x, double y, int turn = 0, PhoneSize? size = null)
     {
         double bestOut = 0;
         MonitorInfo? bestMonitor = null;
@@ -83,9 +83,9 @@ public static class PhoneLayout
                 var nearest = start + center * length;
                 var distance = Math.Sqrt(Math.Pow(along - nearest, 2) + Math.Pow(across - line, 2));
                 if (distance >= bestDistance) continue;
-                if (!IsFree(monitors, ZoneOn(monitor, side, center))) continue;
+                if (!IsFree(monitors, ZoneOn(monitor, side, center, turn, size))) continue;
                 bestDistance = distance;
-                best = new PhonePlacement(monitor.Device, side, center, turn);
+                best = new PhonePlacement(monitor.Device, side, center, turn, size);
                 bestMonitor = monitor;
                 bestOut = side is ScreenSide.Bottom or ScreenSide.Right ? across - line : line - across;
             }
@@ -118,16 +118,25 @@ public static class PhoneLayout
         monitors.FirstOrDefault(m => m.Primary) ?? monitors.FirstOrDefault()
         ?? throw new ArgumentException("No monitors.", nameof(monitors));
 
-    private static EdgeZone ZoneOn(MonitorInfo monitor, ScreenSide side, double center)
+    /// <summary>The monitor whose side holds the zone (which may have fallen back to another monitor).</summary>
+    public static MonitorInfo? MonitorOf(IReadOnlyList<MonitorInfo> monitors, EdgeZone zone) => monitors.FirstOrDefault(m =>
+    {
+        var (start, length, line) = Geometry(m.Bounds, zone.Side);
+        return line == zone.Line && start <= zone.From && zone.To <= start + length;
+    });
+
+    private static EdgeZone ZoneOn(MonitorInfo monitor, ScreenSide side, double center, int turn, PhoneSize? size)
     {
         var (start, length, line) = Geometry(monitor.Bounds, side);
-        var zoneLength = length / 3;
+        var zoneLength = size is null
+            ? length / 3
+            : Math.Clamp((int)Math.Round((LiesAlong(side, turn) ? size.Long : size.Short) * monitor.PxPerMm(side)), 1, length);
         var from = start + Math.Clamp((int)Math.Round(center * length - zoneLength / 2.0), 0, length - zoneLength);
         return new EdgeZone(side, line, from, from + zoneLength);
     }
 
     /// <summary>Where a side starts along its axis, how long it is, and its line (as <see cref="EdgeZone.Line"/>).</summary>
-    private static (int Start, int Length, int Line) Geometry(Rect b, ScreenSide side) => side switch
+    internal static (int Start, int Length, int Line) Geometry(Rect b, ScreenSide side) => side switch
     {
         ScreenSide.Top => (b.Left, b.Width, b.Top),
         ScreenSide.Bottom => (b.Left, b.Width, b.Bottom),

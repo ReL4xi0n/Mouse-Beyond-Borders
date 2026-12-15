@@ -81,21 +81,12 @@ internal sealed class LayoutCanvas : FrameworkElement
         return new Point((p.X - ox) / s, (p.Y - oy) / s);
     }
 
-    /// <summary>The monitor whose side holds the zone (the zone may have fallen back to the primary).</summary>
-    private MonitorInfo? MonitorOf(EdgeZone zone) => _monitors.FirstOrDefault(m => zone.Side switch
-    {
-        ScreenSide.Top => m.Bounds.Top == zone.Line && m.Bounds.Left <= zone.From && zone.To <= m.Bounds.Right,
-        ScreenSide.Bottom => m.Bounds.Bottom == zone.Line && m.Bounds.Left <= zone.From && zone.To <= m.Bounds.Right,
-        ScreenSide.Left => m.Bounds.Left == zone.Line && m.Bounds.Top <= zone.From && zone.To <= m.Bounds.Bottom,
-        _ => m.Bounds.Right == zone.Line && m.Bounds.Top <= zone.From && zone.To <= m.Bounds.Bottom,
-    });
-
     /// <summary>The phone in screen pixels, just outside the monitor and centred on the zone, lying as placed.</summary>
     private (Mbb.Core.Layout.Rect Phone, EdgeZone Zone)? PhoneRect(PhonePlacement placement)
     {
         if (_monitors.Count == 0) return null;
         var zone = PhoneLayout.Zone(_monitors, placement);
-        var monitor = MonitorOf(zone);
+        var monitor = PhoneLayout.MonitorOf(_monitors, zone);
         if (monitor is null) return null;
         var unit = PhoneLayout.PhoneUnit(monitor);
         var along = PhoneLayout.LiesAlong(zone.Side, placement.Turn);
@@ -254,7 +245,7 @@ internal sealed class LayoutCanvas : FrameworkElement
     {
         if (_monitors.Count == 0) return null;
         var screen = ToScreen(p);
-        return PhoneLayout.Snap(_monitors, screen.X, screen.Y, turn);
+        return PhoneLayout.Snap(_monitors, screen.X, screen.Y, turn, _placement.Size);
     }
 
     private void UpdatePreview(Point p)
@@ -282,9 +273,9 @@ internal sealed class LayoutCanvas : FrameworkElement
         };
         if (side is null || _monitors.Count == 0) return;
         e.Handled = true;
-        var monitor = MonitorOf(PhoneLayout.Zone(_monitors, _placement)) ?? PhoneLayout.Primary(_monitors);
-        var wanted = new PhonePlacement(monitor.Device, side.Value, 0.5, _placement.Turn);
-        if (PhoneLayout.Zone(_monitors, wanted) is var zone && zone.Side == side && MonitorOf(zone) == monitor)
+        var monitor = PhoneLayout.MonitorOf(_monitors, PhoneLayout.Zone(_monitors, _placement)) ?? PhoneLayout.Primary(_monitors);
+        var wanted = new PhonePlacement(monitor.Device, side.Value, 0.5, _placement.Turn, _placement.Size);
+        if (PhoneLayout.Zone(_monitors, wanted) is var zone && zone.Side == side && PhoneLayout.MonitorOf(_monitors, zone) == monitor)
             Choose(wanted);
     }
 

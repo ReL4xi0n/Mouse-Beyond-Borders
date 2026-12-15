@@ -374,6 +374,46 @@ public partial class App : Application
         ApplyPlacement();
     }
 
+    /// <summary>The placement while the ruler is being dragged: shown and crossed at once, saved by the drop.</summary>
+    internal void PreviewPlacement(PhonePlacement placement)
+    {
+        _settings = _settings with { Placement = placement };
+        if (_router is { } router) router.Zone = CurrentZone();
+        StateChanged?.Invoke();
+    }
+
+    private EdgeRuler? _ruler;
+
+    public bool RulerOpen => _ruler is not null;
+
+    /// <summary>The phone's own screen size, or a common one until it has told.</summary>
+    internal PhoneSize KnownPhoneSize => Phone?.Screen ?? PhoneSize.Ordinary;
+
+    /// <summary>
+    /// Shows the ruler on the monitor side the phone is at. From then on the pointer crosses exactly where the
+    /// ruler shows the phone, also if the user only moves the phone in front of it and closes the ruler again.
+    /// </summary>
+    public void OpenRuler()
+    {
+        if (_ruler is not null || Monitors.Count == 0) return;
+        if (Placement.Size is null) SetPlacement(Placement with { Size = KnownPhoneSize });
+        _ruler = new EdgeRuler(this);
+        StateChanged?.Invoke();
+    }
+
+    public void CloseRuler()
+    {
+        if (_ruler is null) return;
+        _ruler.Dispose();
+        _ruler = null;
+        StateChanged?.Invoke();
+    }
+
+    internal void PauseCrossing(bool paused)
+    {
+        if (_router is { } router) router.Paused = paused;
+    }
+
     private void ApplyPlacement()
     {
         if (_router is { } router) router.Zone = CurrentZone();
@@ -388,9 +428,16 @@ public partial class App : Application
     private void SendPlacement(IPhoneLink link)
     {
         var placement = _settings.PlacementOrDefault;
-        link.Send(new SetPhoneTurn((byte)(placement.Turn & 3)));
-        link.Send(new SetPhoneEdge((byte)PhoneLayout.PhoneEdge(Monitors, placement)));
+        var turn = (byte)(placement.Turn & 3);
+        var edge = (byte)PhoneLayout.PhoneEdge(Monitors, placement);
+        // Moving along the same side changes neither, and each turn costs the phone two settings commands.
+        if (_sentPlacement == (link, turn, edge)) return;
+        _sentPlacement = (link, turn, edge);
+        link.Send(new SetPhoneTurn(turn));
+        link.Send(new SetPhoneEdge(edge));
     }
+
+    private (IPhoneLink, byte, byte)? _sentPlacement;
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e) =>
         Dispatcher.BeginInvoke(() =>
@@ -430,6 +477,8 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _exiting = true;
+        _ruler?.Dispose();
+        _ruler = null;
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         _clipboardWatcher?.Dispose();
         _retry?.Cancel();

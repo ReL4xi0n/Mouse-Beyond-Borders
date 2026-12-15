@@ -67,6 +67,17 @@ public class InputRouterTests : IDisposable
     }
 
     [Fact]
+    public void DoesNotEnter_WhilePaused()
+    {
+        _router.Paused = true;
+        Assert.False(_router.HandleMouseMove(960, 1079, 0, 5));
+        Assert.Equal(RouterMode.Pc, _router.Mode);
+
+        _router.Paused = false;
+        Assert.True(_router.HandleMouseMove(960, 1079, 0, 5));
+    }
+
+    [Fact]
     public void DoesNotEnter_WhenDisconnected()
     {
         _link.IsConnected = false;

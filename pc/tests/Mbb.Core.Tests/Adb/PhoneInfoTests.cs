@@ -28,6 +28,23 @@ public class PhoneInfoTests
         Assert.Equal(new PhoneInfo("Pixel", "", "", "", "", "a:1"), info);
     }
 
+    [Theory]
+    [InlineData("Physical size: 1080x2340\n403.411 x 401.594 dpi")]
+    [InlineData("Physical size: 2340x1080\n401.594 x 403.411 dpi")]
+    public void Parse_WorksOutTheScreenSize(string screen)
+    {
+        var info = PhoneInfo.Parse($"P\nsamsung\nSM-A546E\n16\nR5\n{screen}\n", "a:1");
+        Assert.Equal(148, info.Screen!.Long, 0.1);
+        Assert.Equal(68, info.Screen.Short, 0.1);
+    }
+
+    [Theory]
+    [InlineData("Physical size: 1080x2340\n")]
+    [InlineData("Physical size: 1080x2340\n0 x 0 dpi")]
+    [InlineData("Physical size: 1080x2340\n72 x 72 dpi")] // made up by the maker: no phone is 80 cm tall
+    public void Parse_LeavesAnUnbelievableScreenSizeOut(string screen) =>
+        Assert.Null(PhoneInfo.Parse($"P\nsamsung\nSM\n16\nR5\n{screen}\n", "a:1").Screen);
+
     [Fact]
     public async Task ReadAsync_UsesOneShellCall()
     {

@@ -115,6 +115,21 @@
                 <local:LayoutCanvas x:Name="Layout" Height="240" />
                 <TextBlock Style="{StaticResource Caption}" Margin="0,12,0,0"
                            Text="Telefonu sürükleyip bir monitör kenarına bırakın; imleç o kenardan geçer. Monitöre yakın bırakırsanız kenar boyunca yatar, uzağa çekerseniz dik durur. Telefona tıklamak onu ters çevirir; nokta telefonun üst tarafıdır (kamera)." />
+                <Separator Margin="0,12" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,16,0"
+                               Text="Cetvel, telefonun yerini monitörün kenarında gerçek boyutuyla gösterir. Telefonu cetvelin önüne koyun ya da cetveli telefonun önüne sürükleyin; imleç tam oradan geçer." />
+                    <ToggleButton x:Name="RulerButton" AutomationProperties.Name="Cetvel" Grid.Column="1" MinWidth="96" VerticalAlignment="Center" Checked="RulerButton_Changed" Unchecked="RulerButton_Changed">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xED5E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" />
+                            <TextBlock Text="Cetvel" Margin="8,0,0,0" />
+                        </StackPanel>
+                    </ToggleButton>
+                </Grid>
             </StackPanel>
         </Border>
 
@@ -147,7 +162,7 @@
                     </StackPanel>
                     <CheckBox x:Name="ClipboardBox" Grid.Column="1" VerticalAlignment="Center" Content="Açık"
                               AutomationProperties.LabeledBy="{Binding ElementName=ClipboardLabel}"
-                              Click="ClipboardBox_Click" />
+                              Checked="ClipboardBox_Changed" Unchecked="ClipboardBox_Changed" />
                 </Grid>
                 <Separator />
                 <Grid Margin="0,10">
@@ -161,7 +176,7 @@
                     </StackPanel>
                     <CheckBox x:Name="InstallBox" Grid.Column="1" VerticalAlignment="Center" Content="Açık"
                               AutomationProperties.LabeledBy="{Binding ElementName=InstallLabel}"
-                              Click="InstallBox_Click" />
+                              Checked="InstallBox_Changed" Unchecked="InstallBox_Changed" />
                 </Grid>
             </StackPanel>
         </Border>
