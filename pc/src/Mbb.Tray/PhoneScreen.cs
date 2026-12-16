@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -123,6 +124,9 @@ internal sealed class PhoneScreen : FrameworkElement
         _note = note;
         InvalidateVisual();
     }
+
+    // Without a peer screen readers do not know it is there.
+    protected override AutomationPeer OnCreateAutomationPeer() => new FrameworkElementAutomationPeer(this);
 
     // Never asks for room: it fills what the window leaves.
     protected override Size MeasureOverride(Size available) => new(0, 0);
