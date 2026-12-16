@@ -41,6 +41,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock x:Name="PhoneName" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
@@ -60,6 +61,26 @@
                 </StackPanel>
                 <TextBlock x:Name="StatusDetail" Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource Caption}"
                            Margin="0,12,0,0" Visibility="Collapsed" />
+
+                <!-- Shown only while connected with USB debugging off: a cable would end the link for good. -->
+                <StackPanel x:Name="UsbPanel" Grid.Row="3" Grid.ColumnSpan="2" Margin="0,16,0,0" Visibility="Collapsed">
+                    <Separator Margin="0,0,0,12" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="Kablo takılınca bağlantı kopabilir" FontWeight="SemiBold" />
+                            <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,0"
+                                       Text="Telefonda USB hata ayıklama kapalı. Kapalıyken kablo takıp çıkarmak ya da USB'den internet paylaşmak bağlantıyı keser ve telefon kendiliğinden geri gelmez. Açınca bağlantı birkaç saniye kopup geri gelir." />
+                        </StackPanel>
+                        <Button x:Name="UsbButton" Grid.Column="1" MinWidth="96" VerticalAlignment="Center" Content="Aç"
+                                AutomationProperties.Name="USB hata ayıklamayı aç" Click="UsbButton_Click" />
+                    </Grid>
+                    <TextBlock x:Name="UsbError" Style="{StaticResource Caption}" Margin="0,8,0,0" Visibility="Collapsed"
+                               Foreground="{DynamicResource SystemFillColorCriticalBrush}" />
+                </StackPanel>
 
                 <!-- Shown only while disconnected: the phone's own screen has everything needed. -->
                 <StackPanel x:Name="ManualPanel" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,16,0,0" Visibility="Collapsed">

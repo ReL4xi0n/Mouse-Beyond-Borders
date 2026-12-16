@@ -56,7 +56,8 @@ Plan 1 (walking skeleton, `docs/superpowers/plans/2026-12-11-walking-skeleton.md
     (`docs/spikes/2026-12-14-clipboard.md`).
   - Pairing and connecting by hand from the window, for networks where mDNS does not reach the PC.
   - Still to do: hands-on check of placement and clipboard with the phone.
-- Open issue: on the office Wi-Fi, wireless debugging keeps switching itself off (see `docs/spikes/2026-12-11-network.md`).
+- Wireless debugging that "switches itself off" was found to die with USB mode changes while USB debugging is off;
+  the window says so and turns USB debugging on (see `docs/spikes/2026-12-16-adbd-usb.md`).
   Moving adb to a fixed port (`adb tcpip 5555`) was tried and reverted: on the A54 it killed wireless debugging's
   own listener while the phone still showed it as on.
 - Still to do in Plan 1: hands-on check of the tray app, final review.

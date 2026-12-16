@@ -115,4 +115,29 @@ public class AdbClientTests
 
         Assert.DoesNotContain(runner.Calls, c => c[0] == "uninstall");
     }
+
+    [Fact]
+    public async Task TurnOnUsbDebugging_ChangesOnlyThatSetting()
+    {
+        var runner = new FakeRunner("");
+
+        await new AdbClient("adb", runner, "10.0.0.5:4444").TurnOnUsbDebuggingAsync();
+
+        Assert.Equal(["-s", "10.0.0.5:4444", "shell", "settings put global adb_enabled 1"], Assert.Single(runner.Calls));
+    }
+
+    [Fact]
+    public async Task TurnOnUsbDebugging_IsFine_WhenTheLinkDropsBecauseOfIt()
+    {
+        // Android restarts adbd for the new USB mode, often before the command has answered.
+        await new AdbClient("adb", new FakeRunner("error: closed", exit: 1), "a:1").TurnOnUsbDebuggingAsync();
+    }
+
+    [Fact]
+    public async Task TurnOnUsbDebugging_Throws_WhenThePhoneRefuses()
+    {
+        var refused = new FakeRunner("java.lang.SecurityException: Permission denial: writing to settings requires:android.permission.WRITE_SECURE_SETTINGS", exit: 255);
+
+        await Assert.ThrowsAsync<AdbException>(() => new AdbClient("adb", refused, "a:1").TurnOnUsbDebuggingAsync());
+    }
 }

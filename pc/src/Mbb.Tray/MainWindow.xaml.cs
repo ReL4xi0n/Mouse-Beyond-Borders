@@ -59,6 +59,7 @@ public partial class MainWindow : Window
             StatusDetail.Text = _lastFailure ?? "";
             StatusDetail.Visibility = string.IsNullOrEmpty(_lastFailure) ? Visibility.Collapsed : Visibility.Visible;
             ManualPanel.Visibility = _lastFailure is null ? Visibility.Collapsed : Visibility.Visible;
+            UsbPanel.Visibility = _app.DropsWithUsb ? Visibility.Visible : Visibility.Collapsed;
 
             Layout.Show(_app.Monitors, _app.Placement, phone?.Name ?? "Telefon");
 
@@ -76,6 +77,21 @@ public partial class MainWindow : Window
     }
 
     private void Reconnect_Click(object sender, RoutedEventArgs e) => _app.Reconnect();
+
+    private async void UsbButton_Click(object sender, RoutedEventArgs e)
+    {
+        UsbButton.IsEnabled = false;
+        try
+        {
+            var error = await _app.TurnOnUsbDebuggingAsync();
+            UsbError.Text = error ?? "";
+            UsbError.Visibility = error is null ? Visibility.Collapsed : Visibility.Visible;
+        }
+        finally
+        {
+            UsbButton.IsEnabled = true;
+        }
+    }
 
     private void Connect_Click(object sender, RoutedEventArgs e)
     {

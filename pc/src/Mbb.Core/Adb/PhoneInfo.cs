@@ -4,15 +4,25 @@ using Mbb.Core.Layout;
 
 namespace Mbb.Core.Adb;
 
-/// <summary>What the app shows about the connected phone; <see cref="Screen"/> is null when it does not tell its size.</summary>
+/// <summary>
+/// What the app shows about the connected phone; <see cref="Screen"/> is null when it does not tell its size.
+/// <see cref="UsbDebugging"/> matters to the wireless link too: Android stops adbd whenever the USB mode changes (a
+/// cable, file transfer, USB tethering) and starts it again only with USB debugging on. Without it the link dies
+/// for good while the phone still shows wireless debugging as on. Null when the phone does not say.
+/// </summary>
 public sealed partial record PhoneInfo(
-    string Name, string Manufacturer, string Model, string Android, string Serial, string Address, PhoneSize? Screen = null)
+    string Name, string Manufacturer, string Model, string Android, string Serial, string Address, PhoneSize? Screen = null,
+    bool? UsbDebugging = null)
 {
-    /// <summary>One line per value, in this order; `settings` prints "null" when the user never named the phone.</summary>
+    /// <summary>
+    /// One line per value, in this order; `settings` prints "null" when the user never named the phone. The screen
+    /// lines may be missing, so what comes after them carries its name.
+    /// </summary>
     private const string Command =
         "settings get global device_name; getprop ro.product.manufacturer; getprop ro.product.model; " +
         "getprop ro.build.version.release; getprop ro.serialno; " +
-        "wm size | head -n 1; dumpsys display | grep -m 1 -oE '[0-9.]+ x [0-9.]+ dpi'";
+        "wm size | head -n 1; dumpsys display | grep -m 1 -oE '[0-9.]+ x [0-9.]+ dpi'; " +
+        "echo usb=$(settings get global adb_enabled)";
 
     public static async Task<PhoneInfo> ReadAsync(AdbClient adb, string address, CancellationToken ct = default) =>
         Parse(await adb.ShellAsync(Command, ct), address);
@@ -24,7 +34,8 @@ public sealed partial record PhoneInfo(
 
         var (manufacturer, model) = (At(1), At(2));
         var name = At(0) is "" or "null" ? $"{manufacturer} {model}".Trim() : At(0);
-        return new PhoneInfo(name, manufacturer, model, At(3), At(4), address, ScreenSize(At(5), At(6)));
+        return new PhoneInfo(name, manufacturer, model, At(3), At(4), address, ScreenSize(At(5), At(6)),
+            lines.Contains("usb=1") ? true : lines.Contains("usb=0") ? false : null);
     }
 
     private static PhoneSize? ScreenSize(string pixels, string dpi)

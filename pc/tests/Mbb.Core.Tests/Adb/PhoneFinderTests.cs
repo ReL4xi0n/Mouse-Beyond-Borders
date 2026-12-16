@@ -216,7 +216,9 @@ public class PhoneFinderTests
             ["mdns services"] = "List of discovered mdns services\n",
         });
 
-        await Assert.ThrowsAsync<AdbException>(() =>
+        var lost = await Assert.ThrowsAsync<AdbException>(() =>
             new PhoneFinder("adb", runner).ConnectAsync("10.5.201.186:46567", serial: "R5CW31CFCHB"));
+        // The phone may show the switch as on while nothing listens, so "is it on?" would mislead.
+        Assert.Contains("açık görünse bile kapatıp açın", lost.Message);
     }
 }

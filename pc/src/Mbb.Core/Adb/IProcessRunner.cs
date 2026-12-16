@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 
 namespace Mbb.Core.Adb;
 
@@ -43,6 +44,9 @@ public sealed class ProcessRunner : IProcessRunner
             CreateNoWindow = true,
             RedirectStandardOutput = redirect,
             RedirectStandardError = redirect,
+            // adb writes UTF-8 (Windows' own error texts too), not the console's code page.
+            StandardOutputEncoding = redirect ? Encoding.UTF8 : null,
+            StandardErrorEncoding = redirect ? Encoding.UTF8 : null,
         };
         foreach (var a in args) info.ArgumentList.Add(a);
         return info;

@@ -77,6 +77,17 @@ public sealed class AdbClient(string adbPath, IProcessRunner runner, string? ser
     public Task StopServerAsync(CancellationToken ct = default) =>
         runner.RunAsync(adbPath, WithSerial(["shell", $"pkill -f {ServerClass}"]), ct);
 
+    /// <summary>
+    /// Turns USB debugging on, so Android starts adbd again after a USB mode change (see <see cref="PhoneInfo"/>).
+    /// The switch is such a change itself: the link drops for a few seconds, often before the command has answered.
+    /// </summary>
+    public async Task TurnOnUsbDebuggingAsync(CancellationToken ct = default)
+    {
+        var (_, output) = await runner.RunAsync(adbPath, WithSerial(["shell", "settings put global adb_enabled 1"]), ct);
+        if (output.Contains("Exception") || output.Contains("denial", StringComparison.OrdinalIgnoreCase))
+            throw new AdbException($"adb_enabled: {output.Trim()}");
+    }
+
     /// <summary>Runs <paramref name="command"/> in the phone's shell and returns what it printed.</summary>
     public Task<string> ShellAsync(string command, CancellationToken ct = default) =>
         RunCheckedAsync(["shell", command], ct);

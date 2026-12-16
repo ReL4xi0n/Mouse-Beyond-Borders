@@ -107,6 +107,34 @@ public partial class App : Application
         return null;
     }
 
+    /// <summary>
+    /// The link would not survive a USB cable or mode change: connected wirelessly with USB debugging off.
+    /// </summary>
+    public bool DropsWithUsb => Status == LinkStatus.Connected && Phone?.UsbDebugging == false;
+
+    /// <summary>
+    /// Turns USB debugging on, at the user's request. The link drops and is found again by itself, and the phone is
+    /// asked again then. Returns why it failed, or null.
+    /// </summary>
+    public async Task<string?> TurnOnUsbDebuggingAsync()
+    {
+        if (Phone is not { } phone) return "Telefon bağlı değil.";
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            await new AdbClient(AdbLocator.Find(_settings.AdbPath), new ProcessRunner(), phone.Address).TurnOnUsbDebuggingAsync(timeout.Token);
+        }
+        catch (OperationCanceledException) { } // the link went with it; reconnecting tells whether it worked
+        catch (Exception ex) when (ex is AdbException or System.ComponentModel.Win32Exception)
+        {
+            Trace.WriteLine($"usb debugging: {ex.Message}");
+            return "Telefon buna izin vermedi. Telefonda Ayarlar → Geliştirici seçenekleri → USB hata ayıklama'yı elle açın.";
+        }
+        Phone = phone with { UsbDebugging = true };
+        StateChanged?.Invoke();
+        return null;
+    }
+
     private void SetStatus(LinkStatus status, string? detail = null)
     {
         Status = status;

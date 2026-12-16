@@ -45,6 +45,18 @@ public class PhoneInfoTests
     public void Parse_LeavesAnUnbelievableScreenSizeOut(string screen) =>
         Assert.Null(PhoneInfo.Parse($"P\nsamsung\nSM\n16\nR5\n{screen}\n", "a:1").Screen);
 
+    [Theory]
+    [InlineData("usb=1", true)]
+    [InlineData("usb=0", false)]
+    [InlineData("usb=null", null)]
+    [InlineData("", null)]
+    public void Parse_TellsWhetherUsbDebuggingIsOn(string line, bool? on)
+    {
+        // The screen size may be missing, so the line is found by its name, not by its place.
+        Assert.Equal(on, PhoneInfo.Parse($"P\nsamsung\nSM\n16\nR5\n{line}\n", "a:1").UsbDebugging);
+        Assert.Equal(on, PhoneInfo.Parse($"P\nsamsung\nSM\n16\nR5\nPhysical size: 1080x2340\n403.411 x 401.594 dpi\r\n{line}\r\n", "a:1").UsbDebugging);
+    }
+
     [Fact]
     public async Task ReadAsync_UsesOneShellCall()
     {
@@ -56,6 +68,7 @@ public class PhoneInfoTests
         Assert.Equal(["-s", "10.0.0.5:4444", "shell"], call.Take(3));
         Assert.Contains("settings get global device_name", call[3]);
         Assert.Contains("getprop ro.serialno", call[3]);
+        Assert.Contains("settings get global adb_enabled", call[3]);
     }
 
     private sealed class OneAnswer(string output) : IProcessRunner
