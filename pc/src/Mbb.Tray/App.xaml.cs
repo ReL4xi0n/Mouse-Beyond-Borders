@@ -18,6 +18,9 @@ public partial class App : Application
 {
     private const int ForwardPort = 27184;
 
+    /// <summary>Leads to the phone's picture.</summary>
+    internal const int ScreenPort = ForwardPort + 1;
+
     /// <summary>
     /// Device: the phone's last wireless-debugging ip:port; DeviceSerial: its hardware serial, used to find it
     /// again when the port or network changes. Both are learnt and saved by the app.
@@ -26,10 +29,12 @@ public partial class App : Application
     /// ClipboardSync: copy text on one side, paste it on the other.
     /// InstallPhoneApp: also install the phone part as an app. Null (never chosen) installs nothing but leaves
     /// an app that is already there alone; false removes it.
+    /// ShowScreen: the phone's screen is shown, and can be used, in the window.
     /// </summary>
     private sealed record Settings(
         string Device = "", string DeviceSerial = "", string AdbPath = "", string ApkPath = "", double PointerSpeed = 1.0,
-        PhonePlacement? Placement = null, bool ClipboardSync = true, bool? InstallPhoneApp = null)
+        PhonePlacement? Placement = null, bool ClipboardSync = true, bool? InstallPhoneApp = null,
+        bool ShowScreen = true)
     {
         [System.Text.Json.Serialization.JsonIgnore]
         public PhonePlacement PlacementOrDefault => Placement ?? PhonePlacement.Default;
@@ -272,6 +277,7 @@ public partial class App : Application
             _server.BeginErrorReadLine();
             await readiness.Ready.WaitAsync(TimeSpan.FromSeconds(15));
             await adb.ForwardAsync(ForwardPort, "mbb");
+            await adb.ForwardAsync(ScreenPort, "mbb-screen");
 
             var link = new PhoneLink();
             // BeginInvoke: never block the link's thread on the UI thread.
@@ -405,6 +411,18 @@ public partial class App : Application
         if (_link is { IsConnected: true } link) StartClipboard(link);
         StateChanged?.Invoke();
     }
+
+    public bool ShowScreen => _settings.ShowScreen;
+
+    public void SetShowScreen(bool on)
+    {
+        _settings = _settings with { ShowScreen = on };
+        SaveSettings();
+        StateChanged?.Invoke();
+    }
+
+    /// <summary>The connection to the phone, while there is one.</summary>
+    internal IPhoneLink? Link => Status == LinkStatus.Connected ? _link : null;
 
     public bool InstallPhoneApp => _settings.InstallPhoneApp is true;
 

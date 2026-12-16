@@ -48,6 +48,8 @@ public sealed class FrameReader(Stream stream)
                 MessageType.ShowRuler => new ShowRuler(
                     p[0], BinaryPrimitives.ReadUInt16BigEndian(p[1..]), BinaryPrimitives.ReadUInt16BigEndian(p[3..])),
                 MessageType.HideRuler => new HideRuler(),
+                MessageType.PointTo => new PointTo(
+                    BinaryPrimitives.ReadUInt16BigEndian(p), BinaryPrimitives.ReadUInt16BigEndian(p[2..])),
                 MessageType.SetGate => new SetGate(
                     BinaryPrimitives.ReadUInt16BigEndian(p), BinaryPrimitives.ReadUInt16BigEndian(p[2..])),
                 MessageType.EnterAt => new EnterAt(p[0], BinaryPrimitives.ReadUInt16BigEndian(p[1..])),

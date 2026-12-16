@@ -1,6 +1,6 @@
 namespace Mbb.Core.Protocol;
 
-/// <summary>Wire message type codes. 0x0_ = PC to phone, 0x8_ = phone to PC; 0x09 and 0x0F travel both ways.</summary>
+/// <summary>Wire message type codes. 0x0_ and 0x1_ = PC to phone, 0x8_ = phone to PC; 0x09 and 0x0F travel both ways.</summary>
 public enum MessageType : byte
 {
     MouseMove = 0x01,
@@ -18,6 +18,7 @@ public enum MessageType : byte
     ShowRuler = 0x0D,
     HideRuler = 0x0E,
     SetGate = 0x0F,
+    PointTo = 0x10,
     Pong = 0x81,
     ScreenInfo = 0x82,
     EdgeHit = 0x83,
@@ -101,6 +102,15 @@ public sealed record HideRuler : Message;
 /// not return to the PC. From the PC: use it. From the phone: the user dragged it there.
 /// </summary>
 public sealed record SetGate(ushort From, ushort To) : Message;
+
+/// <summary>
+/// Put the phone's cursor at this point of its screen as the screen shows it: 0 is the left or top end,
+/// <see cref="End"/> the right or bottom one. For controlling the phone from its picture in the window.
+/// </summary>
+public sealed record PointTo(ushort X, ushort Y) : Message
+{
+    public const ushort End = 0xFFFF;
+}
 
 /// <summary>
 /// A piece of clipboard text (UTF-8), sent in either direction. A text longer than <see cref="MaxData"/> bytes

@@ -14,6 +14,7 @@ import io.github.rel4xi0n.mbb.server.protocol.KeyboardReport
 import io.github.rel4xi0n.mbb.server.protocol.MouseButtons
 import io.github.rel4xi0n.mbb.server.protocol.MouseMove
 import io.github.rel4xi0n.mbb.server.protocol.Ping
+import io.github.rel4xi0n.mbb.server.protocol.PointTo
 import io.github.rel4xi0n.mbb.server.protocol.PointerSpeed
 import io.github.rel4xi0n.mbb.server.protocol.Pong
 import io.github.rel4xi0n.mbb.server.protocol.ReleaseAll
@@ -402,5 +403,102 @@ class DispatcherTest {
         val chunk = io.github.rel4xi0n.mbb.server.protocol.ClipboardChunk(true, "x".toByteArray())
         assertEquals(null, d.handle(chunk))
         assertEquals(listOf(chunk), got)
+    }
+
+    // --- pointing at a place of the screen, from the phone's picture on the PC ---
+
+    private var clock = 0L
+
+    private fun pointing(pixelsPerCount: Double = 1.0, ruler: (RulerView?) -> Unit = {}) = Dispatcher(
+        mouse, keyboard, cursor = { cursorAt }, scaler = PointerScaler(pixelsPerCount), display = { displayIs },
+        ruler = ruler, nowMs = { clock },
+    ) { }
+
+    private fun moved() = mouse.reports.sumOf { x16(it) } to mouse.reports.sumOf { y16(it) }
+
+    /** The wire's value for a pixel on a side of [pixels]. */
+    private fun at(pixel: Int, pixels: Int) = Math.round(pixel * 65535.0 / (pixels - 1)).toInt()
+
+    @Test
+    fun pointToMovesTheCursorThere() {
+        cursorAt = CursorPos(540f, 1000f)
+        pointing().handle(PointTo(at(100, 1080), at(1200, 2340)))
+        assertEquals(-440 to 200, moved())
+    }
+
+    @Test
+    fun pointToUsesTheScreenAsShownAndItsGain() {
+        displayIs = Size(2340, 1080, rotation = 1)
+        cursorAt = CursorPos(0f, 0f)
+        pointing(0.5).also { it.handle(SetPhoneTurn(3)) }.handle(PointTo(PointTo.END, PointTo.END))
+        assertEquals(2 * 2339 to 2 * 1079, moved())
+    }
+
+    @Test
+    fun quickPointsCountFromTheLastOneNotFromACursorStillOnItsWay() {
+        val d = pointing()
+        cursorAt = CursorPos(0f, 0f)
+        d.handle(PointTo(at(100, 1080), 0))
+        clock += 5 // Android has not moved the cursor yet
+        d.handle(PointTo(at(150, 1080), 0))
+        assertEquals(150 to 0, moved())
+    }
+
+    @Test
+    fun afterAPauseTheRealCursorCounts() {
+        val d = pointing()
+        cursorAt = CursorPos(0f, 0f)
+        d.handle(PointTo(at(100, 1080), 0))
+        cursorAt = CursorPos(98f, 0f) // fell two short
+        clock += 500
+        d.handle(PointTo(at(110, 1080), 0))
+        assertEquals(112 to 0, moved())
+    }
+
+    @Test
+    fun aPressFirstPutsTheCursorExactlyThere() {
+        val d = pointing()
+        cursorAt = CursorPos(0f, 0f)
+        d.handle(PointTo(at(100, 1080), 0))
+        cursorAt = CursorPos(97f, 0f)
+        clock += 500
+        d.handle(MouseButtons(1))
+        assertEquals(103 to 0, moved())
+        assertEquals(1, mouse.reports.last()[0].toInt())
+        assertEquals(0, mouse.reports.dropLast(1).last()[0].toInt()) // moved before the press, not dragged
+    }
+
+    @Test
+    fun crossingOverForgetsThePoint() {
+        val d = pointing()
+        cursorAt = CursorPos(0f, 0f)
+        d.handle(PointTo(at(100, 1080), 0))
+        d.handle(MouseMove(5, 5))
+        mouse.reports.clear()
+        clock += 500
+        d.handle(MouseButtons(1))
+        assertEquals(0 to 0, moved())
+    }
+
+    @Test
+    fun pointingNeverHandsControlBack() {
+        cursorAt = CursorPos(540f, 0f)
+        val d = pointing().also { it.handle(SetPhoneEdge(EdgeHit.TOP)) }
+        assertNull(d.handle(PointTo(at(540, 1080), 0)))
+    }
+
+    @Test
+    fun theRulerCanBeDraggedFromThePictureToo() {
+        val d = pointing().also {
+            it.handle(SetPhoneEdge(EdgeHit.TOP))
+            it.handle(ShowRuler(EdgeHit.TOP, 1080, ShowRuler.NO_MARKER)) // 108 mm: 10 px to a millimetre
+            it.handle(SetGate(0, 1000))
+        }
+        cursorAt = CursorPos(1079f, 5f) // the gate's far end
+        d.handle(PointTo(PointTo.END, at(5, 2340)))
+        clock += 500
+        d.handle(MouseButtons(1))
+        val reply = d.handle(PointTo(at(809, 1080), at(5, 2340))) // a quarter of the edge to the left
+        assertEquals(SetGate(0, 750), reply)
     }
 }

@@ -34,6 +34,26 @@ public class PhoneLinkTests
     }
 
     [Fact]
+    public async Task Send_SkipsPointsThatAreAlreadyOld()
+    {
+        var (listener, port) = Listen();
+        using var link = new PhoneLink(pingInterval: TimeSpan.FromHours(1));
+        link.Send(new PointTo(1, 1));
+        link.Send(new PointTo(2, 2));
+        link.Send(new MouseButtons(1)); // pressed here: this point must not be skipped
+        link.Send(new PointTo(3, 3));
+
+        link.Connect(port);
+        using var server = await listener.AcceptTcpClientAsync();
+        var reader = new FrameReader(server.GetStream());
+
+        Assert.Equal(new PointTo(2, 2), reader.ReadNext());
+        Assert.Equal(new MouseButtons(1), reader.ReadNext());
+        Assert.Equal(new PointTo(3, 3), reader.ReadNext());
+        listener.Stop();
+    }
+
+    [Fact]
     public async Task Send_KeepsOrderOfOtherMessages()
     {
         var (listener, port) = Listen();

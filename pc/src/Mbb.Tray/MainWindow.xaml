@@ -4,8 +4,8 @@
         xmlns:local="clr-namespace:Mbb.Tray"
         Title="Mouse Beyond Borders" Icon="app.ico"
         ThemeMode="System"
-        Width="600" SizeToContent="Height" MinWidth="480"
-        ResizeMode="CanMinimize"
+        SizeToContent="Height" MinWidth="480" MinHeight="360"
+        ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen"
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14">
     <Window.Resources>
@@ -28,178 +28,210 @@
         </Style>
     </Window.Resources>
 
-    <StackPanel Margin="24,4,24,24">
-        <!-- Telefon -->
-        <TextBlock Style="{StaticResource SectionHeader}" Text="Telefon" />
-        <Border Style="{StaticResource Card}">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <StackPanel VerticalAlignment="Center">
-                    <TextBlock x:Name="PhoneName" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                    <TextBlock x:Name="PhoneDetails" Style="{StaticResource Caption}" Margin="0,4,0,0" />
-                    <TextBlock x:Name="PhoneAddress" Style="{StaticResource Caption}" />
-                </StackPanel>
-                <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center" HorizontalAlignment="Right">
-                    <Border x:Name="StatusPill" CornerRadius="12" Padding="10,4" HorizontalAlignment="Right"
-                            Background="{DynamicResource SubtleFillColorSecondaryBrush}">
-                        <StackPanel Orientation="Horizontal">
-                            <Ellipse x:Name="StatusDot" Width="8" Height="8" Margin="0,0,8,0" VerticalAlignment="Center" />
-                            <TextBlock x:Name="StatusText" FontSize="12" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Border>
-                    <Button x:Name="ReconnectButton" Content="Yeniden bağlan" Margin="0,12,0,0"
-                            HorizontalAlignment="Right" Click="Reconnect_Click" />
-                </StackPanel>
-                <TextBlock x:Name="StatusDetail" Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource Caption}"
-                           Margin="0,12,0,0" Visibility="Collapsed" />
-
-                <!-- Shown only while connected with USB debugging off: a cable would end the link for good. -->
-                <StackPanel x:Name="UsbPanel" Grid.Row="3" Grid.ColumnSpan="2" Margin="0,16,0,0" Visibility="Collapsed">
-                    <Separator Margin="0,0,0,12" />
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="SettingsColumn" Width="600" />
+            <ColumnDefinition x:Name="ScreenColumn" Width="*" />
+        </Grid.ColumnDefinitions>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+            <StackPanel Margin="24,4,24,24">
+                <!-- Telefon -->
+                <TextBlock Style="{StaticResource SectionHeader}" Text="Telefon" />
+                <Border Style="{StaticResource Card}">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock Text="Kablo takılınca bağlantı kopabilir" FontWeight="SemiBold" />
-                            <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,0"
-                                       Text="Telefonda USB hata ayıklama kapalı. Kapalıyken kablo takıp çıkarmak ya da USB'den internet paylaşmak bağlantıyı keser ve telefon kendiliğinden geri gelmez. Açınca bağlantı birkaç saniye kopup geri gelir." />
-                        </StackPanel>
-                        <Button x:Name="UsbButton" Grid.Column="1" MinWidth="96" VerticalAlignment="Center" Content="Aç"
-                                AutomationProperties.Name="USB hata ayıklamayı aç" Click="UsbButton_Click" />
-                    </Grid>
-                    <TextBlock x:Name="UsbError" Style="{StaticResource Caption}" Margin="0,8,0,0" Visibility="Collapsed"
-                               Foreground="{DynamicResource SystemFillColorCriticalBrush}" />
-                </StackPanel>
-
-                <!-- Shown only while disconnected: the phone's own screen has everything needed. -->
-                <StackPanel x:Name="ManualPanel" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,16,0,0" Visibility="Collapsed">
-                    <Separator Margin="0,0,0,12" />
-                    <TextBlock x:Name="AddressLabel" Text="Elle bağlan" FontWeight="SemiBold" />
-                    <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,8"
-                               Text="Telefonda Ayarlar → Geliştirici seçenekleri → Kablosuz hata ayıklama ekranındaki &quot;IP adresi ve bağlantı noktası&quot;." />
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBox x:Name="AddressBox" VerticalAlignment="Center"
-                                 AutomationProperties.LabeledBy="{Binding ElementName=AddressLabel}"
-                                 KeyDown="AddressBox_KeyDown" />
-                        <Button Grid.Column="1" Content="Bağlan" Margin="8,0,0,0" MinWidth="96" Click="Connect_Click" />
-                    </Grid>
-
-                    <TextBlock x:Name="PairLabel" Text="Eşleştir" FontWeight="SemiBold" Margin="0,16,0,0" />
-                    <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,8"
-                               Text="Telefon bu bilgisayarı tanımıyorsa: aynı ekranda &quot;Eşleştirme kodu ile cihaz eşleştir&quot;e dokunun, çıkan adresi ve kodu yazın." />
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="110" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <TextBlock x:Name="PairAddressLabel" Style="{StaticResource Caption}" Text="IP adresi ve bağlantı noktası" Margin="0,0,0,4" />
-                        <TextBlock x:Name="PairCodeLabel" Grid.Column="1" Style="{StaticResource Caption}" Text="Kod" Margin="8,0,0,4" />
-                        <TextBox x:Name="PairAddressBox" Grid.Row="1" VerticalAlignment="Center"
-                                 AutomationProperties.LabeledBy="{Binding ElementName=PairAddressLabel}"
-                                 KeyDown="PairBox_KeyDown" />
-                        <TextBox x:Name="PairCodeBox" Grid.Row="1" Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center"
-                                 MaxLength="7" AutomationProperties.LabeledBy="{Binding ElementName=PairCodeLabel}"
-                                 KeyDown="PairBox_KeyDown" />
-                        <Button x:Name="PairButton" Grid.Row="1" Grid.Column="2" Content="Eşleştir" Margin="8,0,0,0" MinWidth="96"
-                                Click="Pair_Click" />
-                    </Grid>
-                    <TextBlock x:Name="ManualError" Style="{StaticResource Caption}" Margin="0,8,0,0" Visibility="Collapsed"
-                               Foreground="{DynamicResource SystemFillColorCriticalBrush}" />
-                </StackPanel>
-            </Grid>
-        </Border>
-
-        <!-- Yerleşim -->
-        <TextBlock Style="{StaticResource SectionHeader}" Text="Yerleşim" />
-        <Border Style="{StaticResource Card}">
-            <StackPanel>
-                <local:LayoutCanvas x:Name="Layout" Height="240" />
-                <TextBlock Style="{StaticResource Caption}" Margin="0,12,0,0"
-                           Text="Telefonu sürükleyip bir monitör kenarına bırakın; imleç o kenardan geçer. Monitöre yakın bırakırsanız kenar boyunca yatar, uzağa çekerseniz dik durur. Telefona tıklamak onu ters çevirir; nokta telefonun üst tarafıdır (kamera)." />
-                <Separator Margin="0,12" />
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,16,0"
-                               Text="Her ekranda kendi cetveli açılır; mavi kısım imlecin geçtiği yerdir. Monitördekini burada, telefondakini fareyle telefona geçip orada ayarlayın: ortasından tutup kaydırın, uçlarından uzatıp kısaltın. Yeşil uç yeşile, pembe uç pembeye çıkar." />
-                    <ToggleButton x:Name="RulerButton" AutomationProperties.Name="Cetvel" Grid.Column="1" MinWidth="96" VerticalAlignment="Center" Checked="RulerButton_Changed" Unchecked="RulerButton_Changed">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xED5E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" />
-                            <TextBlock Text="Cetvel" Margin="8,0,0,0" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock x:Name="PhoneName" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="PhoneDetails" Style="{StaticResource Caption}" Margin="0,4,0,0" />
+                            <TextBlock x:Name="PhoneAddress" Style="{StaticResource Caption}" />
                         </StackPanel>
-                    </ToggleButton>
-                </Grid>
-            </StackPanel>
-        </Border>
+                        <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center" HorizontalAlignment="Right">
+                            <Border x:Name="StatusPill" CornerRadius="12" Padding="10,4" HorizontalAlignment="Right"
+                                    Background="{DynamicResource SubtleFillColorSecondaryBrush}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse x:Name="StatusDot" Width="8" Height="8" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="StatusText" FontSize="12" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                            <Button x:Name="ReconnectButton" Content="Yeniden bağlan" Margin="0,12,0,0"
+                                    HorizontalAlignment="Right" Click="Reconnect_Click" />
+                        </StackPanel>
+                        <TextBlock x:Name="StatusDetail" Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource Caption}"
+                                   Margin="0,12,0,0" Visibility="Collapsed" />
 
-        <!-- Ayarlar -->
-        <TextBlock Style="{StaticResource SectionHeader}" Text="Ayarlar" />
-        <Border Style="{StaticResource Card}" Padding="16,4">
-            <StackPanel>
-                <Grid Margin="0,10">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock x:Name="SpeedLabel" Text="Telefonda imleç hızı" />
-                        <TextBlock Style="{StaticResource Caption}" Text="1× imleci PC'deki kadar hızlı götürür." />
+                        <!-- Shown only while connected with USB debugging off: a cable would end the link for good. -->
+                        <StackPanel x:Name="UsbPanel" Grid.Row="3" Grid.ColumnSpan="2" Margin="0,16,0,0" Visibility="Collapsed">
+                            <Separator Margin="0,0,0,12" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="Kablo takılınca bağlantı kopabilir" FontWeight="SemiBold" />
+                                    <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,0"
+                                               Text="Telefonda USB hata ayıklama kapalı. Kapalıyken kablo takıp çıkarmak ya da USB'den internet paylaşmak bağlantıyı keser ve telefon kendiliğinden geri gelmez. Açınca bağlantı birkaç saniye kopup geri gelir." />
+                                </StackPanel>
+                                <Button x:Name="UsbButton" Grid.Column="1" MinWidth="96" VerticalAlignment="Center" Content="Aç"
+                                        AutomationProperties.Name="USB hata ayıklamayı aç" Click="UsbButton_Click" />
+                            </Grid>
+                            <TextBlock x:Name="UsbError" Style="{StaticResource Caption}" Margin="0,8,0,0" Visibility="Collapsed"
+                                       Foreground="{DynamicResource SystemFillColorCriticalBrush}" />
+                        </StackPanel>
+
+                        <!-- Shown only while disconnected: the phone's own screen has everything needed. -->
+                        <StackPanel x:Name="ManualPanel" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,16,0,0" Visibility="Collapsed">
+                            <Separator Margin="0,0,0,12" />
+                            <TextBlock x:Name="AddressLabel" Text="Elle bağlan" FontWeight="SemiBold" />
+                            <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,8"
+                                       Text="Telefonda Ayarlar → Geliştirici seçenekleri → Kablosuz hata ayıklama ekranındaki &quot;IP adresi ve bağlantı noktası&quot;." />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="AddressBox" VerticalAlignment="Center"
+                                         AutomationProperties.LabeledBy="{Binding ElementName=AddressLabel}"
+                                         KeyDown="AddressBox_KeyDown" />
+                                <Button Grid.Column="1" Content="Bağlan" Margin="8,0,0,0" MinWidth="96" Click="Connect_Click" />
+                            </Grid>
+
+                            <TextBlock x:Name="PairLabel" Text="Eşleştir" FontWeight="SemiBold" Margin="0,16,0,0" />
+                            <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,8"
+                                       Text="Telefon bu bilgisayarı tanımıyorsa: aynı ekranda &quot;Eşleştirme kodu ile cihaz eşleştir&quot;e dokunun, çıkan adresi ve kodu yazın." />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="110" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock x:Name="PairAddressLabel" Style="{StaticResource Caption}" Text="IP adresi ve bağlantı noktası" Margin="0,0,0,4" />
+                                <TextBlock x:Name="PairCodeLabel" Grid.Column="1" Style="{StaticResource Caption}" Text="Kod" Margin="8,0,0,4" />
+                                <TextBox x:Name="PairAddressBox" Grid.Row="1" VerticalAlignment="Center"
+                                         AutomationProperties.LabeledBy="{Binding ElementName=PairAddressLabel}"
+                                         KeyDown="PairBox_KeyDown" />
+                                <TextBox x:Name="PairCodeBox" Grid.Row="1" Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center"
+                                         MaxLength="7" AutomationProperties.LabeledBy="{Binding ElementName=PairCodeLabel}"
+                                         KeyDown="PairBox_KeyDown" />
+                                <Button x:Name="PairButton" Grid.Row="1" Grid.Column="2" Content="Eşleştir" Margin="8,0,0,0" MinWidth="96"
+                                        Click="Pair_Click" />
+                            </Grid>
+                            <TextBlock x:Name="ManualError" Style="{StaticResource Caption}" Margin="0,8,0,0" Visibility="Collapsed"
+                                       Foreground="{DynamicResource SystemFillColorCriticalBrush}" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Yerleşim -->
+                <TextBlock Style="{StaticResource SectionHeader}" Text="Yerleşim" />
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <local:LayoutCanvas x:Name="Layout" Height="240" />
+                        <TextBlock Style="{StaticResource Caption}" Margin="0,12,0,0"
+                                   Text="Telefonu sürükleyip bir monitör kenarına bırakın; imleç o kenardan geçer. Monitöre yakın bırakırsanız kenar boyunca yatar, uzağa çekerseniz dik durur. Telefona tıklamak onu ters çevirir; nokta telefonun üst tarafıdır (kamera)." />
+                        <Separator Margin="0,12" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,16,0"
+                                       Text="Her ekranda kendi cetveli açılır; mavi kısım imlecin geçtiği yerdir. Monitördekini burada, telefondakini fareyle telefona geçip orada ayarlayın: ortasından tutup kaydırın, uçlarından uzatıp kısaltın. Yeşil uç yeşile, pembe uç pembeye çıkar." />
+                            <ToggleButton x:Name="RulerButton" AutomationProperties.Name="Cetvel" Grid.Column="1" MinWidth="96" VerticalAlignment="Center" Checked="RulerButton_Changed" Unchecked="RulerButton_Changed">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xED5E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" />
+                                    <TextBlock Text="Cetvel" Margin="8,0,0,0" />
+                                </StackPanel>
+                            </ToggleButton>
+                        </Grid>
                     </StackPanel>
-                    <ComboBox x:Name="SpeedBox" Grid.Column="1" MinWidth="170" VerticalAlignment="Center"
-                              AutomationProperties.LabeledBy="{Binding ElementName=SpeedLabel}"
-                              SelectionChanged="SpeedBox_SelectionChanged" />
-                </Grid>
-                <Separator />
-                <Grid Margin="0,10">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock x:Name="ClipboardLabel" Text="Pano paylaşımı" />
-                        <TextBlock Style="{StaticResource Caption}" Text="Bir tarafta kopyalanan metin diğer tarafa yapıştırılabilir." />
+                </Border>
+
+                <!-- Ayarlar -->
+                <TextBlock Style="{StaticResource SectionHeader}" Text="Ayarlar" />
+                <Border Style="{StaticResource Card}" Padding="16,4">
+                    <StackPanel>
+                        <Grid Margin="0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                <TextBlock x:Name="ScreenLabel" Text="Telefonun ekranı" />
+                                <TextBlock Style="{StaticResource Caption}" Text="Telefonun ekranı bu pencerede görünür ve buradan kullanılır. Yalnızca pencere açıkken aktarılır." />
+                            </StackPanel>
+                            <CheckBox x:Name="ScreenBox" Grid.Column="1" VerticalAlignment="Center" Content="Açık"
+                                      AutomationProperties.LabeledBy="{Binding ElementName=ScreenLabel}"
+                                      Checked="ScreenBox_Changed" Unchecked="ScreenBox_Changed" />
+                        </Grid>
+                        <Separator />
+                        <Grid Margin="0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock x:Name="SpeedLabel" Text="Telefonda imleç hızı" />
+                                <TextBlock Style="{StaticResource Caption}" Text="1× imleci PC'deki kadar hızlı götürür." />
+                            </StackPanel>
+                            <ComboBox x:Name="SpeedBox" Grid.Column="1" MinWidth="170" VerticalAlignment="Center"
+                                      AutomationProperties.LabeledBy="{Binding ElementName=SpeedLabel}"
+                                      SelectionChanged="SpeedBox_SelectionChanged" />
+                        </Grid>
+                        <Separator />
+                        <Grid Margin="0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock x:Name="ClipboardLabel" Text="Pano paylaşımı" />
+                                <TextBlock Style="{StaticResource Caption}" Text="Bir tarafta kopyalanan metin diğer tarafa yapıştırılabilir." />
+                            </StackPanel>
+                            <CheckBox x:Name="ClipboardBox" Grid.Column="1" VerticalAlignment="Center" Content="Açık"
+                                      AutomationProperties.LabeledBy="{Binding ElementName=ClipboardLabel}"
+                                      Checked="ClipboardBox_Changed" Unchecked="ClipboardBox_Changed" />
+                        </Grid>
+                        <Separator />
+                        <Grid Margin="0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                <TextBlock x:Name="InstallLabel" Text="Telefona uygulama olarak kur" />
+                                <TextBlock Style="{StaticResource Caption}" Text="Gerekli değil; kapalıyken de her şey çalışır. Değiştirince telefona yeniden bağlanılır." />
+                            </StackPanel>
+                            <CheckBox x:Name="InstallBox" Grid.Column="1" VerticalAlignment="Center" Content="Açık"
+                                      AutomationProperties.LabeledBy="{Binding ElementName=InstallLabel}"
+                                      Checked="InstallBox_Changed" Unchecked="InstallBox_Changed" />
+                        </Grid>
                     </StackPanel>
-                    <CheckBox x:Name="ClipboardBox" Grid.Column="1" VerticalAlignment="Center" Content="Açık"
-                              AutomationProperties.LabeledBy="{Binding ElementName=ClipboardLabel}"
-                              Checked="ClipboardBox_Changed" Unchecked="ClipboardBox_Changed" />
-                </Grid>
-                <Separator />
-                <Grid Margin="0,10">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                        <TextBlock x:Name="InstallLabel" Text="Telefona uygulama olarak kur" />
-                        <TextBlock Style="{StaticResource Caption}" Text="Gerekli değil; kapalıyken de her şey çalışır. Değiştirince telefona yeniden bağlanılır." />
-                    </StackPanel>
-                    <CheckBox x:Name="InstallBox" Grid.Column="1" VerticalAlignment="Center" Content="Açık"
-                              AutomationProperties.LabeledBy="{Binding ElementName=InstallLabel}"
-                              Checked="InstallBox_Changed" Unchecked="InstallBox_Changed" />
-                </Grid>
+                </Border>
             </StackPanel>
-        </Border>
-    </StackPanel>
+        </ScrollViewer>
+
+        <!-- Telefonun ekranı -->
+        <DockPanel x:Name="ScreenPanel" Grid.Column="1" Margin="0,4,24,24">
+            <TextBlock DockPanel.Dock="Top" Style="{StaticResource SectionHeader}" Text="Telefonun ekranı" />
+            <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Caption}" Margin="2,8,0,0"
+                       Text="Fareyi ekranda gezdirin; telefondaki imleç de oraya gider. Tıklayınca klavye de telefona yazar, pencerede başka bir yere tıklayınca bilgisayara döner. Ekran görüntüsüne izin vermeyen uygulamalar siyah görünür." />
+            <Border Style="{StaticResource Card}" Padding="8">
+                <local:PhoneScreen x:Name="Screen" />
+            </Border>
+        </DockPanel>
+    </Grid>
 </Window>

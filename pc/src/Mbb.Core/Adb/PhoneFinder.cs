@@ -38,7 +38,9 @@ public sealed class PhoneFinder(string adbPath, IProcessRunner runner)
             {
                 var (_, mdns) = await runner.RunAsync(adbPath, ["mdns", "services"], ct);
                 var found = Pick(ParseMdns(mdns), serial, lastAddress)
-                    ?? throw new AdbException($"{first.Message} \nTelefon ağda da bulunamadı. Telefonda Kablosuz hata ayıklama açık görünse bile kapatıp açın.");
+                    ?? throw new AdbException(
+                        (address.Contains("._adb") ? "Telefon ağda bulunamadı." : $"{first.Message}\nTelefon ağda da bulunamadı.")
+                        + " Telefonda Kablosuz hata ayıklama açık görünse bile kapatıp açın.");
                 address = found.Address;
                 await adb.ConnectAsync(address, ct);
             }

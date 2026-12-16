@@ -63,6 +63,9 @@ public sealed class PhoneLink(TimeSpan? pingInterval = null, TimeSpan? timeout =
                 if (reader.TryRead(out var message))
                 {
                     if (message is MouseMove move) message = Coalesce(reader, move);
+                    // Only the last of several points matters.
+                    while (message is PointTo && reader.TryPeek(out var next) && next is PointTo && reader.TryRead(out _))
+                        message = next;
                     _stream!.Write(FrameWriter.Encode(message));
                     continue;
                 }

@@ -19,6 +19,7 @@ object MessageType {
     const val SHOW_RULER = 0x0D
     const val HIDE_RULER = 0x0E
     const val SET_GATE = 0x0F // both directions
+    const val POINT_TO = 0x10
     const val PONG = 0x81
     const val SCREEN_INFO = 0x82
     const val EDGE_HIT = 0x83
@@ -95,6 +96,15 @@ data object HideRuler : Message
  * PC: the user dragged it there.
  */
 data class SetGate(val from: Int, val to: Int) : Message
+
+/**
+ * Put the cursor at this point of the screen as it is shown: 0 is the left or top end, [END] the right or bottom one.
+ */
+data class PointTo(val x: Int, val y: Int) : Message {
+    companion object {
+        const val END = 0xFFFF
+    }
+}
 
 /** A piece of UTF-8 clipboard text, either direction; [last] completes the text. */
 class ClipboardChunk(val last: Boolean, val data: ByteArray) : Message {

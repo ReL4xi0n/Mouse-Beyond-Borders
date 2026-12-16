@@ -80,6 +80,11 @@ class FrameTest {
     }
 
     @Test
+    fun encodesAndDecodesPointTo() {
+        roundTrip(PointTo(258, PointTo.END), 0x00, 0x05, 0x10, 0x01, 0x02, 0xFF, 0xFF)
+    }
+
+    @Test
     fun encodesAndDecodesEnterAt() {
         roundTrip(EnterAt(EdgeHit.LEFT, 1000), 0x00, 0x04, 0x0B, 0x02, 0x03, 0xE8)
     }

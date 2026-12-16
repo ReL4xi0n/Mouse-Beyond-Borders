@@ -52,6 +52,9 @@ Plan 1 (walking skeleton, `docs/superpowers/plans/2026-12-11-walking-skeleton.md
   - A main window (tray icon: double-click or "Aç") shows the connected phone and its status, draws the real
     monitors, and lets you drag the phone to any free monitor side; the cursor crosses there and comes back
     from the phone's facing edge at the matching point.
+  - The phone's screen live in the window, usable from there: the phone's own cursor follows the pointer over the
+    picture, clicks, wheel and (after a click) the keyboard go to the phone. H.264 from the phone's encoder over its own
+    socket (`mbb-screen`), decoded with Media Foundation; recorded only while the window shows it.
   - Two-way clipboard for text (up to 1 MiB), on by default, switchable in the window
     (`docs/spikes/2026-12-14-clipboard.md`).
   - Pairing and connecting by hand from the window, for networks where mDNS does not reach the PC.

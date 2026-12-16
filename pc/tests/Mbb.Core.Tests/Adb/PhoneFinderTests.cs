@@ -135,6 +135,19 @@ public class PhoneFinderTests
         Assert.Null(PhoneFinder.Pick(services, serial: "R5CW31CFCHB", lastAddress: ""));
     }
 
+    [Fact]
+    public async Task Connect_KeepsAdbsOwnNameForThePhoneOutOfTheMessage()
+    {
+        // Saved when adb had found the phone by itself; "cannot resolve host adb-R5..." tells nobody anything.
+        const string name = "adb-R5CW31CFCHB-XSdooC._adb-tls-connect._tcp";
+        var runner = new ScriptedRunner(new() { [$"connect {name}"] = $"cannot resolve host '{name}' and port 5555" });
+
+        var lost = await Assert.ThrowsAsync<AdbException>(() =>
+            new PhoneFinder("adb", runner).ConnectAsync(name, serial: "R5CW31CFCHB"));
+
+        Assert.StartsWith("Telefon ağda bulunamadı.", lost.Message);
+    }
+
     private const string Attached = """
         List of devices attached
         10.5.201.186:34025     device product:a54xnstur model:SM_A546E device:a54x transport_id:32

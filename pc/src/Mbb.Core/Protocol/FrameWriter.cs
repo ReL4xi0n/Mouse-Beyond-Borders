@@ -65,6 +65,10 @@ public static class FrameWriter
                 BinaryPrimitives.WriteUInt16BigEndian(p, g.From);
                 BinaryPrimitives.WriteUInt16BigEndian(p[2..], g.To);
                 break;
+            case PointTo t:
+                BinaryPrimitives.WriteUInt16BigEndian(p, t.X);
+                BinaryPrimitives.WriteUInt16BigEndian(p[2..], t.Y);
+                break;
             case EnterAt a:
                 p[0] = a.Edge;
                 BinaryPrimitives.WriteUInt16BigEndian(p[1..], a.Along);
@@ -96,6 +100,7 @@ public static class FrameWriter
         HideRuler => (MessageType.HideRuler, 0),
         SetGate => (MessageType.SetGate, 4),
         EnterAt => (MessageType.EnterAt, 3),
+        PointTo => (MessageType.PointTo, 4),
         ClipboardChunk c when c.Data.Length <= ClipboardChunk.MaxData => (MessageType.ClipboardChunk, 1 + c.Data.Length),
         ClipboardChunk => throw new ArgumentException($"Clipboard chunk over {ClipboardChunk.MaxData} bytes.", nameof(message)),
         _ => throw new ArgumentException($"Unknown message {message.GetType().Name}", nameof(message)),

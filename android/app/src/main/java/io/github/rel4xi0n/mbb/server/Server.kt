@@ -14,6 +14,7 @@ import io.github.rel4xi0n.mbb.server.uhid.UhidDevice
 import io.github.rel4xi0n.mbb.server.clipboard.ClipboardSync
 import io.github.rel4xi0n.mbb.server.clipboard.ShellClipboard
 import io.github.rel4xi0n.mbb.server.protocol.MouseMove
+import io.github.rel4xi0n.mbb.server.screen.ScreenServer
 import java.io.BufferedInputStream
 import java.io.InputStream
 import java.io.OutputStream
@@ -47,6 +48,7 @@ object Server {
         pointer.restore() // a previous server may have been killed before it could
         val rotation = ScreenRotation(Shell.SYSTEM, ROTATION_STASH)
         rotation.restore()
+        ScreenServer(DisplayManagerDisplaySize(null), ::log).start()
         val serverSocket = LocalServerSocket(SOCKET_NAME)
         log("listening on @$SOCKET_NAME")
         while (true) {

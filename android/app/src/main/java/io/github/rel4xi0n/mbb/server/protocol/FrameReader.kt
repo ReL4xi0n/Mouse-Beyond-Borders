@@ -66,6 +66,7 @@ class FrameReader(input: InputStream) {
                     p.short.toInt() and 0xFFFF,
                 )
                 MessageType.SET_GATE -> SetGate(p.short.toInt() and 0xFFFF, p.short.toInt() and 0xFFFF)
+                MessageType.POINT_TO -> PointTo(p.short.toInt() and 0xFFFF, p.short.toInt() and 0xFFFF)
                 MessageType.HIDE_RULER -> HideRuler
                 MessageType.ENTER_AT -> EnterAt(p.get().toInt() and 0xFF, p.short.toInt() and 0xFFFF)
                 MessageType.CLIPBOARD_CHUNK -> {

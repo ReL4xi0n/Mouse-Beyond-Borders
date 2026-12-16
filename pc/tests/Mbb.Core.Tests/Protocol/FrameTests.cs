@@ -42,6 +42,7 @@ public class FrameTests
         new SetPhoneTurn(3),
         new ShowRuler(EdgeHit.Top, 1480, 300),
         new SetGate(0, 68),
+        new PointTo(0, PointTo.End),
         new HideRuler(),
         new EnterAt(EdgeHit.Bottom, 250),
         new ClipboardChunk(true, "Merhaba dünya"u8.ToArray()),

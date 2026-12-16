@@ -12,6 +12,7 @@ import io.github.rel4xi0n.mbb.server.protocol.Message
 import io.github.rel4xi0n.mbb.server.protocol.MouseButtons
 import io.github.rel4xi0n.mbb.server.protocol.MouseMove
 import io.github.rel4xi0n.mbb.server.protocol.MouseWheel
+import io.github.rel4xi0n.mbb.server.protocol.PointTo
 import io.github.rel4xi0n.mbb.server.protocol.PointerSpeed
 import io.github.rel4xi0n.mbb.server.protocol.ReleaseAll
 import io.github.rel4xi0n.mbb.server.protocol.SetGate
@@ -53,16 +54,22 @@ class Dispatcher(
     private var buttons = 0
     private var leftIsOurs = false // pressed on the ruler: the apps below never see it
 
+    /** The last [PointTo], in pixels, while the cursor is still meant to be there; and when it was asked for. */
+    private var point: CursorPos? = null
+    private var pointedAt = 0L
+
     fun handle(m: Message): Message? {
         when (m) {
+            is PointTo -> return pointTo(m)
             is MouseMove -> {
+                point = null
                 val size = size()
                 val q = DeskTurn.quarter(bodyTurn, size.rotation)
                 val (dx, dy) = DeskTurn.toDisplay(q, m.dx.toInt(), m.dy.toInt())
                 if (!handle.isHeld) edgeHit(dx, dy, size, q)?.let { return it }
                 val (cx, cy) = scaler.scale(dx, dy)
                 if (cx != 0 || cy != 0) mouseReports.move(cx, cy).forEach(mouse::send)
-                if (handle.isHeld) return dragGate(m, size, q)
+                if (handle.isHeld) return dragGate(m.dx * scaler.speed, m.dy * scaler.speed, size, q)
             }
             is SetPhoneEdge -> watchedEdge = m.edge
             is SetPhoneTurn -> {
@@ -85,6 +92,7 @@ class Dispatcher(
             }
             is EnterAt -> {
                 here = true
+                point = null
                 showRuler()
                 enterAt(m.edge, m.along)
             }
@@ -103,6 +111,7 @@ class Dispatcher(
     /** Lifts every button and key, so nothing stays held down on the phone. */
     fun releaseAll() {
         here = false
+        point = null
         buttons = 0
         leftIsOurs = false
         handle.release()
@@ -120,6 +129,7 @@ class Dispatcher(
         val before = handle.gate
         val wasDown = buttons and LEFT != 0
         val isDown = mask and LEFT != 0
+        if (mask and buttons.inv() != 0) settle()
         buttons = mask
         if (isDown && !wasDown) leftIsOurs = takeRuler()
         if (!isDown) {
@@ -153,14 +163,48 @@ class Dispatcher(
      * Follows the mouse itself: the cursor has not moved yet when its reports have just been sent, so reading it
      * would leave the gate one move behind.
      */
-    private fun dragGate(m: MouseMove, size: Size, q: Int): Message? {
+    private fun dragGate(deskDx: Double, deskDy: Double, size: Size, q: Int): Message? {
         val shown = shownRuler ?: return null
         val before = handle.gate
-        val by = if (isHorizontal(shown.edge)) m.dx.toInt() else m.dy.toInt()
+        val by = if (isHorizontal(shown.edge)) deskDx else deskDy
         val pxPerMm = edgePx(size, DeskTurn.edgeToDisplay(q, shown.edge)) / (shown.lengthTenthMm / 10.0)
-        handle.move(by * scaler.speed / pxPerMm)
+        handle.move(by / pxPerMm)
         return gateIfChanged(before)
     }
+
+    private fun pointTo(m: PointTo): Message? {
+        val size = size()
+        val to = CursorPos(
+            m.x.toFloat() / PointTo.END * (size.width - 1),
+            m.y.toFloat() / PointTo.END * (size.height - 1),
+        )
+        // A report takes a moment to land. Until then the cursor still reads as where it was, and counting from there
+        // would make the same way twice.
+        val from = point?.takeIf { nowMs() - pointedAt < LANDS_MS } ?: cursor.position() ?: return null
+        go(from, to)
+        val before = point
+        point = to
+        pointedAt = nowMs()
+        if (!here) {
+            here = true
+            showRuler()
+        }
+        if (!handle.isHeld || before == null) return null
+        val q = DeskTurn.quarter(bodyTurn, size.rotation)
+        val (dx, dy) = DeskTurn.toDesk(q, (to.x - before.x).roundToInt(), (to.y - before.y).roundToInt())
+        return dragGate(dx.toDouble(), dy.toDouble(), size, q)
+    }
+
+    /** Before a press: makes up for what the last way to the point fell short, if it has landed by now. */
+    private fun settle() {
+        val to = point ?: return
+        if (nowMs() - pointedAt < LANDS_MS) return
+        go(cursor.position() ?: return, to)
+    }
+
+    private fun go(from: CursorPos, to: CursorPos) =
+        mouseReports.move(scaler.countsFor((to.x - from.x).toDouble()), scaler.countsFor((to.y - from.y).toDouble()))
+            .forEach(mouse::send)
 
     private fun gateIfChanged(before: Gate): Message? {
         val gate = handle.gate
@@ -232,6 +276,9 @@ class Dispatcher(
         /** Galaxy A54 portrait; used only if the display size cannot be read at all. */
         val DEFAULT_SIZE = Size(1080, 2340)
         const val OVERSHOOT_PX = 20.0
+
+        /** A report has surely moved the cursor after this long. */
+        const val LANDS_MS = 60L
         const val LEFT = 1
         const val MIN_SPEED = 0.1
         const val MAX_SPEED = 10.0

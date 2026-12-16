@@ -26,7 +26,34 @@ public partial class MainWindow : Window
             SpeedBox.Items.Add(new ComboBoxItem { Content = TrayIcon.SpeedLabel(speed), Tag = speed });
         Layout.PlacementChosen += placement => _app.SetPlacement(placement);
         _app.StateChanged += Refresh;
+        IsVisibleChanged += (_, _) => ShowScreen();
+        StateChanged += (_, _) => ShowScreen();
+        Loaded += (_, _) =>
+        {
+            // On a small monitor the settings scroll instead of running off it.
+            if (ActualHeight <= SystemParameters.WorkArea.Height) return;
+            SizeToContent = SizeToContent.Manual;
+            (Top, Height) = (SystemParameters.WorkArea.Top, SystemParameters.WorkArea.Height);
+        };
+        Width = SettingsWidth + (_app.ShowScreen ? ScreenWidth : 0);
         Refresh();
+    }
+
+    private const double SettingsWidth = 600, ScreenWidth = 720;
+    private bool? _screenShown;
+
+    /// <summary>The phone records its screen only while it can be seen here.</summary>
+    private void ShowScreen()
+    {
+        var on = _app.ShowScreen;
+        if (_screenShown is { } was && was != on && WindowState == WindowState.Normal)
+            Width = Math.Max(MinWidth, ActualWidth + (on ? ScreenWidth : -ScreenColumn.ActualWidth));
+        _screenShown = on;
+        ScreenPanel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        SettingsColumn.Width = on ? new GridLength(SettingsWidth - 16) : new GridLength(1, GridUnitType.Star);
+        ScreenColumn.Width = on ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        var seen = on && IsVisible && WindowState != WindowState.Minimized;
+        Screen.Show(seen ? _app.Link : null, "Telefon bağlanınca ekranı burada görünür.");
     }
 
     private void Refresh()
@@ -68,6 +95,8 @@ public partial class MainWindow : Window
             ClipboardBox.IsChecked = _app.ClipboardSyncEnabled;
             RulerButton.IsChecked = _app.RulerOpen;
             InstallBox.IsChecked = _app.InstallPhoneApp;
+            ScreenBox.IsChecked = _app.ShowScreen;
+            ShowScreen();
             InstallBox.IsEnabled = _app.Status != LinkStatus.Connecting; // a change connects again
         }
         finally
@@ -156,11 +185,23 @@ public partial class MainWindow : Window
         if (!_refreshing) _app.SetClipboardSync(ClipboardBox.IsChecked == true);
     }
 
+    private void ScreenBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_refreshing) _app.SetShowScreen(ScreenBox.IsChecked == true);
+    }
+
     private void RulerButton_Changed(object sender, RoutedEventArgs e)
     {
         if (_refreshing) return;
         if (RulerButton.IsChecked == true) _app.OpenRuler();
         else _app.CloseRuler();
+    }
+
+    /// <summary>A click beside the phone's screen gives the keyboard back, also where nothing takes it.</summary>
+    protected override void OnPreviewMouseDown(MouseButtonEventArgs e)
+    {
+        if (Screen.IsKeyboardFocused && !Screen.IsMouseOver) Keyboard.ClearFocus();
+        base.OnPreviewMouseDown(e);
     }
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
