@@ -8,7 +8,11 @@ namespace Mbb.Core.Input;
 /// clicks, the wheel and keys go to the phone. The PC keeps its pointer; crossing over a monitor's edge
 /// (<see cref="InputRouter"/>) works beside it. Used from the window's thread.
 /// </summary>
-public sealed class ScreenControl(IPhoneLink link, Func<long>? nowMs = null)
+/// <param name="crossed">
+/// True while the mouse is on the phone by crossing. The PC's pointer is then parked in the middle of the monitor,
+/// and if the picture happens to be there, that place must not pull the phone's cursor to it.
+/// </param>
+public sealed class ScreenControl(IPhoneLink link, Func<long>? nowMs = null, Func<bool>? crossed = null)
 {
     private const int WheelNotch = 120;
     private const long WakeAfterMs = 5000;
@@ -21,7 +25,10 @@ public sealed class ScreenControl(IPhoneLink link, Func<long>? nowMs = null)
     private long? _pressedAt;
 
     /// <summary>Puts the phone's cursor at this place on the picture, 0..1 from the left and from the top.</summary>
-    public void PointAt(double x, double y) => link.Send(new PointTo(Wire(x), Wire(y)));
+    public void PointAt(double x, double y)
+    {
+        if (crossed?.Invoke() != true) link.Send(new PointTo(Wire(x), Wire(y)));
+    }
 
     public void Button(int bit, bool down)
     {

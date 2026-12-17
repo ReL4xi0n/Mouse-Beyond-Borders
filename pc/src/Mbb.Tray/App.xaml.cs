@@ -50,6 +50,9 @@ public partial class App : Application
     private Process? _server;
     private PhoneLink? _link;
     private InputRouter? _router;
+
+    /// <summary>The mouse crossed over to the phone; the PC's pointer is parked and hidden.</summary>
+    internal bool MouseOnPhone => _router?.Mode == RouterMode.Phone;
     private LowLevelHooks? _hooks;
     private ClipboardWatcher? _clipboardWatcher;
     private volatile ClipboardSync? _clipboard; // set while connected with clipboard sync on

@@ -19,9 +19,10 @@ public class ScreenControlTests
 
     private readonly FakeLink _link = new();
     private long _now = 100_000;
+    private bool _crossed;
     private readonly ScreenControl _control;
 
-    public ScreenControlTests() => _control = new ScreenControl(_link, () => _now);
+    public ScreenControlTests() => _control = new ScreenControl(_link, () => _now, () => _crossed);
 
     [Theory]
     [InlineData(0, 0, 0, 0)]
@@ -32,6 +33,19 @@ public class ScreenControlTests
     {
         _control.PointAt(x, y);
         Assert.Equal(new PointTo((ushort)wireX, (ushort)wireY), Assert.Single(_link.Sent));
+    }
+
+    [Fact]
+    public void WhileThePointerIsParked_ItsPlaceOnThePictureMeansNothing()
+    {
+        // Crossed over the monitor's edge: the PC's pointer waits in the middle of the monitor, maybe on the picture.
+        _crossed = true;
+        _control.PointAt(0.13, 0.78);
+        Assert.Empty(_link.Sent);
+
+        _crossed = false;
+        _control.PointAt(0.5, 0.25);
+        Assert.Equal(new PointTo(32768, 16384), Assert.Single(_link.Sent));
     }
 
     [Fact]

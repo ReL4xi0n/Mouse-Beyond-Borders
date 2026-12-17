@@ -59,7 +59,7 @@ internal sealed class PhoneScreen : FrameworkElement
         }
         Close();
         _link = link;
-        _control = link is null ? null : new ScreenControl(link);
+        _control = link is null ? null : new ScreenControl(link, crossed: () => ((App)Application.Current).MouseOnPhone);
         if (link is null) Say(note);
         else Open();
     }
