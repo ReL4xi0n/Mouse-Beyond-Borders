@@ -12,9 +12,11 @@ public sealed record PhoneAddress(string Address, string? Serial);
 /// <summary>
 /// Connects adb to the phone even when its wireless-debugging port has changed. Android picks a new port
 /// every time wireless debugging comes back on (Wi-Fi off and on, a different network, a reboot). The
-/// pairing survives, so the phone only has to be found again, which mDNS does.
+/// pairing survives, so the phone only has to be found again: by mDNS, or where that does not reach the PC by
+/// <paramref name="search"/>. <paramref name="searchPorts"/> is false when its long part is to be left out this time.
 /// </summary>
-public sealed class PhoneFinder(string adbPath, IProcessRunner runner)
+public sealed class PhoneFinder(
+    string adbPath, IProcessRunner runner, IPhoneSearch? search = null, PhoneWifi? wifi = null, bool searchPorts = true)
 {
     private const string ConnectService = "_adb-tls-connect._tcp";
     private const string FixedService = "_adb._tcp";
@@ -26,6 +28,8 @@ public sealed class PhoneFinder(string adbPath, IProcessRunner runner)
         try
         {
             if (string.IsNullOrWhiteSpace(address)) throw new AdbException("no saved phone address");
+            if (search is not null && address.Contains(':') && !await search.AnswersAsync(address, ct))
+                throw new AdbException($"{address}: nobody answers"); // adb would take 3 seconds to say so
             await adb.ConnectAsync(address, ct);
         }
         catch (AdbException first)
@@ -37,12 +41,15 @@ public sealed class PhoneFinder(string adbPath, IProcessRunner runner)
             else
             {
                 var (_, mdns) = await runner.RunAsync(adbPath, ["mdns", "services"], ct);
-                var found = Pick(ParseMdns(mdns), serial, lastAddress)
-                    ?? throw new AdbException(
-                        (address.Contains("._adb") ? "Telefon ağda bulunamadı." : $"{first.Message}\nTelefon ağda da bulunamadı.")
-                        + " Telefonda Kablosuz hata ayıklama açık görünse bile kapatıp açın.");
-                address = found.Address;
-                await adb.ConnectAsync(address, ct);
+                if (Pick(ParseMdns(mdns), serial, lastAddress) is { } found
+                    && (search is null || await search.AnswersAsync(found.Address, ct)))
+                {
+                    address = found.Address;
+                    await adb.ConnectAsync(address, ct);
+                }
+                else if (search is not null) address = await SearchAsync(adb, search, serial, ct);
+                else throw new AdbException(
+                    (address.Contains("._adb") ? "Telefon ağda bulunamadı." : $"{first.Message}\nTelefon ağda da bulunamadı.") + TurnItOffAndOn);
             }
         }
 
@@ -52,6 +59,25 @@ public sealed class PhoneFinder(string adbPath, IProcessRunner runner)
             serial = exit == 0 && output.Trim() is { Length: > 0 } s ? s : null;
         }
         return new PhoneAddress(address, serial);
+    }
+
+    private const string TurnItOffAndOn = " Telefonda Kablosuz hata ayıklama açık görünse bile kapatıp açın.";
+
+    /// <summary>Asks the phone itself where adb listens, and connects there.</summary>
+    private async Task<string> SearchAsync(AdbClient adb, IPhoneSearch search, string? serial, CancellationToken ct)
+    {
+        var hosts = await search.HostsAsync(wifi, ct);
+        if (hosts.Count == 0) throw new AdbException("Telefon ağda bulunamadı." + TurnItOffAndOn);
+        foreach (var host in searchPorts ? hosts : [])
+        {
+            if (await search.FindAdbAsync(host, ct) is not { } address) continue;
+            await adb.ConnectAsync(address, ct); // refused: not paired, which is worth telling
+            if (string.IsNullOrWhiteSpace(serial)) return address;
+            var (_, said) = await runner.RunAsync(adbPath, ["-s", address, "shell", "getprop", "ro.serialno"], ct);
+            if (said.Trim() == serial) return address;
+            await runner.RunAsync(adbPath, ["disconnect", address], ct); // another phone, shared over USB
+        }
+        throw new AdbException("Telefona ulaşılıyor ama Kablosuz hata ayıklama yanıt vermiyor. Açın; açık görünüyorsa kapatıp açın.");
     }
 
     /// <summary>

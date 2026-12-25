@@ -45,6 +45,16 @@ public class PhoneInfoTests
     public void Parse_LeavesAnUnbelievableScreenSizeOut(string screen) =>
         Assert.Null(PhoneInfo.Parse($"P\nsamsung\nSM\n16\nR5\n{screen}\n", "a:1").Screen);
 
+    [Fact]
+    public void Parse_ReadsWhereThePhoneIsOnItsWifi()
+    {
+        PhoneWifi? Wifi(string line) => PhoneInfo.Parse($"P\nsamsung\nSM\n16\nR5\nusb=0\n{line}\n", "a:1").Wifi;
+        Assert.Equal(new PhoneWifi("10.5.201.186", "ee:25:6d:e0:3a:d0"), Wifi("wifi=IP: /10.5.201.186 MAC: ee:25:6d:e0:3a:d0"));
+        Assert.Equal(new PhoneWifi("10.5.201.186", "ee:25:6d:e0:3a:d0"), Wifi("wifi=MAC: ee:25:6d:e0:3a:d0 IP: /10.5.201.186"));
+        Assert.Null(Wifi("wifi=MAC: 02:00:00:00:00:00 IP: /10.5.201.186")); // Android will not tell
+        Assert.Null(Wifi("wifi="));
+    }
+
     [Theory]
     [InlineData("usb=1", true)]
     [InlineData("usb=0", false)]

@@ -15,8 +15,8 @@ Status: early development. See `docs/superpowers/specs/` for the design and `doc
 3. Phone: Settings → Developer options → turn on **Wireless debugging**, and also turn on
    "Disable adb authorization timeout" so the pairing does not expire after a week.
 4. Start `MouseBeyondBorders.exe`. Once, pair: on the phone tap "Pair device with pairing code" and type the
-   address and code it shows into the window's **Eşleştir** box. Later starts find the phone by themselves; if
-   your network hides it, type the address from the Wireless debugging screen into **Elle bağlan**.
+   address and code it shows into the window's **Eşleştir** box. Later the app connects by itself seconds after
+   Wireless debugging is turned on, also over USB tethering; if it ever does not, type the address from the Wireless debugging screen into **Elle bağlan**.
 5. Drag the phone in the window to the monitor side you want, then push the cursor through that side.
    `Ctrl+Alt+Home` always returns to the PC.
 6. To choose exactly where the cursor crosses, press **Cetvel** (ruler). Each screen shows a ruler of its own, in
@@ -58,6 +58,9 @@ Plan 1 (walking skeleton, `docs/superpowers/plans/2026-12-11-walking-skeleton.md
   - Two-way clipboard for text (up to 1 MiB), on by default, switchable in the window
     (`docs/spikes/2026-12-14-clipboard.md`).
   - Pairing and connecting by hand from the window, for networks where mDNS does not reach the PC.
+  - Where mDNS does not get through (USB tethering, filtered Wi-Fi) the app finds the random wireless-debugging port
+    by asking the phone itself, all 28,000 ports in about 3 seconds. Only the phone is asked: the other end of USB
+    tethering, or the device with the phone's Wi-Fi hardware address.
   - Still to do: hands-on check of placement and clipboard with the phone.
 - Wireless debugging that "switches itself off" was found to die with USB mode changes while USB debugging is off;
   the window says so and turns USB debugging on (see `docs/spikes/2026-12-16-adbd-usb.md`).

@@ -30,17 +30,18 @@ public partial class App : Application
     /// InstallPhoneApp: also install the phone part as an app. Null (never chosen) installs nothing but leaves
     /// an app that is already there alone; false removes it.
     /// ShowScreen: the phone's screen is shown, and can be used, in the window.
+    /// PhoneWifi: how to recognise the phone on its Wi-Fi; learnt when connected.
     /// </summary>
     private sealed record Settings(
         string Device = "", string DeviceSerial = "", string AdbPath = "", string ApkPath = "", double PointerSpeed = 1.0,
         PhonePlacement? Placement = null, bool ClipboardSync = true, bool? InstallPhoneApp = null,
-        bool ShowScreen = true)
+        bool ShowScreen = true, PhoneWifi? PhoneWifi = null)
     {
         [System.Text.Json.Serialization.JsonIgnore]
         public PhonePlacement PlacementOrDefault => Placement ?? PhonePlacement.Default;
     }
 
-    private static readonly TimeSpan FirstRetry = TimeSpan.FromSeconds(3), MaxRetry = TimeSpan.FromSeconds(15);
+    private readonly RetryPace _pace = new();
     private CancellationTokenSource? _retry;
     private bool _connecting;
     private bool _exiting;
@@ -195,6 +196,7 @@ public partial class App : Application
 
         // With no saved address the phone is still found if it is the only one advertising wireless debugging.
         _ = ConnectAsync();
+        System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += (_, _) => Dispatcher.BeginInvoke(LookSooner);
         // A person who starts the app wants to see it; "--tray" is for starting quietly with Windows.
         if (!e.Args.Contains("--tray", StringComparer.OrdinalIgnoreCase)) ShowWindow();
     }
@@ -204,10 +206,24 @@ public partial class App : Application
     {
         _retry?.Cancel();
         _retry = null;
+        _pace.Restart();
         if (!await TryConnectAsync(notifyOnFailure: true)) ScheduleReconnect();
     }
 
-    /// <summary>Retries with a growing pause until connected, the user connects by hand, or the app exits.</summary>
+    /// <summary>
+    /// The phone may be back (a cable or network came, or the user opened the window to look): if it has been gone
+    /// for so long that it is only looked for now and then, look often again.
+    /// </summary>
+    public void LookSooner()
+    {
+        if (_retry is null || !_pace.IsSlow) return;
+        _retry.Cancel();
+        _retry = null;
+        _pace.Restart();
+        ScheduleReconnect();
+    }
+
+    /// <summary>Retries at <see cref="RetryPace"/> until connected, the user connects by hand, or the app exits.</summary>
     private void ScheduleReconnect()
     {
         if (_exiting || _retry is not null) return;
@@ -217,18 +233,22 @@ public partial class App : Application
 
         async Task RetryLoopAsync()
         {
-            var delay = FirstRetry;
             while (!cts.IsCancellationRequested)
             {
-                try { await Task.Delay(delay, cts.Token); }
+                try { await Task.Delay(_pace.Delay, cts.Token); }
                 catch (OperationCanceledException) { return; }
+                if (cts.IsCancellationRequested) return;
+                if (Status == LinkStatus.Connected) // an attempt already on its way made it
+                {
+                    if (_retry == cts) _retry = null;
+                    return;
+                }
                 if (await TryConnectAsync(notifyOnFailure: false))
                 {
                     if (_retry == cts) _retry = null;
                     _tray!.Notify("Telefona yeniden bağlanıldı", _settings.Device);
                     return;
                 }
-                delay = TimeSpan.FromSeconds(Math.Min(delay.TotalSeconds * 2, MaxRetry.TotalSeconds));
             }
         }
     }
@@ -237,6 +257,7 @@ public partial class App : Application
     {
         if (_link != link || _exiting) return; // an old link, or one we closed ourselves
         SetStatus(LinkStatus.Disconnected, "Bağlantı koptu; telefon bulununca yeniden bağlanılacak.");
+        _pace.Restart();
         _tray!.Notify("Telefon bağlantısı koptu", "Kontrol PC'ye döndü. Telefon yeniden bulununca kendiliğinden bağlanılacak.");
         ScheduleReconnect();
     }
@@ -260,7 +281,7 @@ public partial class App : Application
             });
 
             var runner = new ProcessRunner();
-            var finder = new PhoneFinder(adbPath, runner);
+            var finder = new PhoneFinder(adbPath, runner, new PhoneSearch(), _settings.PhoneWifi, searchPorts: _pace.MaySearch());
             var phone = await finder.ConnectAsync(
                 _settings.Device, string.IsNullOrWhiteSpace(_settings.DeviceSerial) ? null : _settings.DeviceSerial);
             if (phone.Address != _settings.Device || (phone.Serial is not null && phone.Serial != _settings.DeviceSerial))
@@ -300,6 +321,11 @@ public partial class App : Application
                 Phone = await PhoneInfo.ReadAsync(adb, phone.Address, timeout.Token);
             }
             catch (Exception ex) { Trace.WriteLine($"phone info: {ex.Message}"); } // only the window's labels miss it
+            if (Phone?.Wifi is { } wifi && wifi != _settings.PhoneWifi)
+            {
+                _settings = _settings with { PhoneWifi = wifi };
+                SaveSettings();
+            }
             if (_link != link) return false; // lost while reading; OnLinkLost already set the status
             NeedsPairing = false;
             SetStatus(LinkStatus.Connected, _settings.Device);

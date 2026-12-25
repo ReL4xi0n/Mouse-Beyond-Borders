@@ -27,6 +27,7 @@ public partial class MainWindow : Window
         Layout.PlacementChosen += placement => _app.SetPlacement(placement);
         _app.StateChanged += Refresh;
         IsVisibleChanged += (_, _) => ShowScreen();
+        Activated += (_, _) => _app.LookSooner();
         StateChanged += (_, _) => ShowScreen();
         Loaded += (_, _) =>
         {

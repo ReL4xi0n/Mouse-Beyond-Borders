@@ -234,4 +234,89 @@ public class PhoneFinderTests
         // The phone may show the switch as on while nothing listens, so "is it on?" would mislead.
         Assert.Contains("açık görünse bile kapatıp açın", lost.Message);
     }
+
+    /// <summary>A network where only <paramref name="adb"/> speaks adb, on the phone's hosts.</summary>
+    private sealed class FakeSearch(IReadOnlyList<string> hosts, params string[] adb) : IPhoneSearch
+    {
+        public List<string> Searched { get; } = [];
+        public Task<bool> AnswersAsync(string address, CancellationToken ct = default) => Task.FromResult(adb.Contains(address));
+        public Task<IReadOnlyList<string>> HostsAsync(PhoneWifi? wifi, CancellationToken ct = default) => Task.FromResult(hosts);
+
+        public Task<string?> FindAdbAsync(string host, CancellationToken ct = default)
+        {
+            Searched.Add(host);
+            return Task.FromResult(adb.FirstOrDefault(a => a.StartsWith(host + ":")));
+        }
+    }
+
+    [Fact]
+    public async Task Connect_SearchesThePhoneItself_WhenItsAnnouncementDoesNotGetThrough()
+    {
+        // Over USB tethering, or a Wi-Fi that filters multicast. The name adb once gave it leads nowhere.
+        var runner = new ScriptedRunner(new()
+        {
+            ["connect 10.230.173.162:34205"] = "connected to 10.230.173.162:34205",
+            ["-s 10.230.173.162:34205 shell getprop ro.serialno"] = "R5CW31CFCHB\r\n",
+        });
+        var search = new FakeSearch(["10.230.173.162"], "10.230.173.162:34205");
+
+        var found = await new PhoneFinder("adb", runner, search)
+            .ConnectAsync("adb-R5CW31CFCHB-XSdooC._adb-tls-connect._tcp", serial: "R5CW31CFCHB");
+
+        Assert.Equal(new PhoneAddress("10.230.173.162:34205", "R5CW31CFCHB"), found);
+    }
+
+    [Fact]
+    public async Task Connect_DoesNotWaitForAdb_OnAnOldPort()
+    {
+        var runner = new ScriptedRunner(new()
+        {
+            ["connect 10.5.201.186:34205"] = "connected to 10.5.201.186:34205",
+            ["-s 10.5.201.186:34205 shell getprop ro.serialno"] = "R5CW31CFCHB\n",
+        });
+
+        await new PhoneFinder("adb", runner, new FakeSearch(["10.5.201.186"], "10.5.201.186:34205"))
+            .ConnectAsync("10.5.201.186:44293", serial: "R5CW31CFCHB");
+
+        Assert.DoesNotContain("connect 10.5.201.186:44293", runner.Calls);
+    }
+
+    [Fact]
+    public async Task Connect_LetsGoOfAnotherPhoneTheSearchFound()
+    {
+        var runner = new ScriptedRunner(new()
+        {
+            ["connect 10.230.173.162:34205"] = "connected to 10.230.173.162:34205",
+            ["-s 10.230.173.162:34205 shell getprop ro.serialno"] = "OTHERPHONE1\n",
+        });
+
+        await Assert.ThrowsAsync<AdbException>(() =>
+            new PhoneFinder("adb", runner, new FakeSearch(["10.230.173.162"], "10.230.173.162:34205"))
+                .ConnectAsync("", serial: "R5CW31CFCHB"));
+
+        Assert.Contains("disconnect 10.230.173.162:34205", runner.Calls);
+    }
+
+    [Fact]
+    public async Task Connect_AnUnpairedPhoneTheSearchFound_SaysSo()
+    {
+        var runner = new ScriptedRunner(new() { ["connect 10.230.173.162:34205"] = "failed to connect to 10.230.173.162:34205" });
+
+        var refused = await Assert.ThrowsAsync<AdbException>(() =>
+            new PhoneFinder("adb", runner, new FakeSearch(["10.230.173.162"], "10.230.173.162:34205"))
+                .ConnectAsync("", serial: "R5CW31CFCHB"));
+
+        Assert.True(AdbClient.LooksUnpaired(refused.Message));
+    }
+
+    [Fact]
+    public async Task Connect_TellsWhenThePhoneIsThereButDebuggingIsNot()
+    {
+        var lost = await Assert.ThrowsAsync<AdbException>(() =>
+            new PhoneFinder("adb", new ScriptedRunner([]), new FakeSearch(["10.230.173.162"]))
+                .ConnectAsync("10.5.201.186:44293", serial: "R5CW31CFCHB"));
+
+        Assert.StartsWith("Telefona ulaşılıyor ama Kablosuz hata ayıklama yanıt vermiyor.", lost.Message);
+        Assert.False(AdbClient.LooksUnpaired(lost.Message));
+    }
 }
